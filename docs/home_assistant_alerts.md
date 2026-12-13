@@ -25,7 +25,7 @@ reasoning is in [`h2_thresholds.md`](h2_thresholds.md), the sensors themselves i
 | `MiCS-5524 AO (scaled)` | V | diagnostic | `packages/mics5524.yaml` |
 | `MiCS-5524 ratio` | - | diagnostic | `packages/mics5524.yaml` |
 | `MQ-8 logs` | text | diagnostic | `packages/mq8.yaml` |
-| `MiCS-5524 recalibrate` | - | button (optional) | `packages/mics5524.yaml` (commented block) |
+| `MiCS-5524 recalibrate` | - | button | `packages/mics5524.yaml` |
 | `WiFi Signal` | dBm | diagnostic | `packages/sensors_others.yaml` |
 | `restart` | - | switch | `packages/switch.yaml` |
 | `alarm LEDs` | - | light (diagnostic) | `packages/alarm.yaml` |
@@ -43,9 +43,9 @@ the measurement chain can be read from Home Assistant without touching
 keeps every line), calibration messages and warnings immediately; each state
 replaces the previous one.
 
-The two `recalibrate` buttons start a clean-air calibration (`request_calibration()`).
-**Only press them in clean air**: the measured reference is written to flash and
-used from then on.  A request is deferred until `warmup_time` has elapsed and the
+The `MiCS-5524 recalibrate` button starts a clean-air calibration (`mics_5524.request_calibration`).
+**Only press it in clean air**. While the package pins `air_reference:`, the
+measured value is used until the next reboot.  A request is deferred until `warmup_time` has elapsed and the
 value stays `unknown` while the calibration is pending or running.
 
 The local pre-alarm (`packages/alarm.yaml`, optional hardware) adds a `light`
@@ -60,31 +60,30 @@ already past 50 % of the LEL), blue while the reading is invalid.  Details:
 
 | Entity | Refresh |
 |---|---|
-| `H2 (MQ-8)`, `H2 trace (MiCS-5524)` | **1 s** (`mq8_update_interval` / `mics_update_interval`; four ADC conversions averaged per second ≈ 60 ms of sampling) |
-| `MQ-8 AO voltage`, `MQ-8 RS`, `MQ-8 RS-R0 ratio`, `MQ-8 T-RH correction` | 1 s (`mq8_adc_update_interval` / `mq8_diag_interval`) |
-| `MiCS-5524 AO voltage`, `MiCS-5524 AO (scaled)`, `MiCS-5524 ratio` | 1 s (`mics_adc_update_interval` / `mics_diag_interval`) |
-| the four extra MiCS-5524 gas views (`CO`, `NH3`, `C2H5OH`, `CH4`) | 1 s (`mics_extra_gas_update_interval`) |
+| `H2 (MQ-8)`, `H2 trace (MiCS-5524)` | **5 s** (`mq8_update_interval` / `mics_update_interval`; four ADC conversions averaged per update) |
+| `MQ-8 AO voltage`, `MQ-8 RS`, `MQ-8 RS-R0 ratio`, `MQ-8 T-RH correction` | 5 s (`mq8_adc_update_interval` / `mq8_diag_interval`) |
+| `MiCS-5524 AO voltage`, `MiCS-5524 AO (scaled)`, `MiCS-5524 ratio` | 5 s (`mics_adc_update_interval` / `mics_diag_interval`) |
+| the four extra MiCS-5524 gas views (`CO`, `NH3`, `C2H5OH`, `CH4`) | 5 s (`mics_update_interval`, the same hub) |
 | the two `logs` text sensors | the console keeps every line; the *entity* is capped at 30 s inside the component, whatever the poll rate |
 | `ambient temperature` / `ambient humidity` | 60 s (`dht22_update_interval`; the DHT needs ≥ 2 s between reads) |
 | `WiFi Signal` | 60 s (`wifi_signal_update_interval`) |
 
 Every cadence is a substitution at the top of its package (see the table in
 [`getting_started.md`](getting_started.md)), so a whole chain can be slowed down in
-one place: set `mq8_diag_interval: 30s`, `mics_diag_interval: 30s` and
-`mics_extra_gas_update_interval: 30s` in the `substitutions:` of
+one place: set `mq8_diag_interval: 30s` and `mics_diag_interval: 30s` in the `substitutions:` of
 [`../esphome/config.yaml`](../esphome/config.yaml) to keep the diagnostics out of
-the recorder while the alarm entities stay at 1 Hz.  `never` is only valid on the
+the recorder while the alarm entities stay at 5 s.  `never` is only valid on the
 two `*_adc_update_interval` keys: it switches the raw-voltage entity off, the ppm
 value is still measured (the gas entry samples the ADC itself on every poll).
 
 The two alarm entities are the fast ones (the MOX heaters run continuously, so
-slow polling saves nothing): an alarm state reaches Home Assistant within about a
-second, then your automation's `for:` delay applies.  The
+slow polling saves nothing): an alarm state reaches Home Assistant within about
+5 seconds, then your automation's `for:` delay applies.  The
 temperature/humidity-corrected value is published on the same `H2 (MQ-8)`
 entity; the diagnostic `MQ-8 RS-R0 ratio` always stays uncorrected.
 
-Recording 1 Hz data costs one state row per *changed* value, so a busy MQ-8 can
-add tens of thousands of rows per hour.  Keep the alarm entities and exclude the
+Recording data every 5 s costs one state row per *changed* value, so a busy MQ-8 can
+add several thousand rows per hour.  Keep the alarm entities and exclude the
 fast diagnostics / logs from the recorder:
 
 ```yaml
@@ -101,7 +100,7 @@ recorder:
       - sensor.h2_sensor_board_mics_5524_ao_scaled
       - sensor.h2_sensor_board_mics_5524_ratio
       - sensor.h2_sensor_board_mics_5524_logs
-      # optional: the four extra MiCS-5524 gas views (1 s, not used for alerting)
+      # optional: the four extra MiCS-5524 gas views (not used for alerting)
       - sensor.h2_sensor_board_co_mics_5524
       - sensor.h2_sensor_board_nh3_mics_5524
       - sensor.h2_sensor_board_c2h5oh_mics_5524
@@ -202,10 +201,10 @@ on the MQ-8).
   how to read it. The MQ-8 chain is mirrored into Home Assistant by the
   `MQ-8 logs` text sensor, so it is readable without changing the logger level;
   the MiCS-5524 lines stay in the console.
-* **Re-calibration** - the optional `MiCS-5524 recalibrate` button (uncomment the
-  block at the end of `packages/mics5524.yaml`) starts a clean-air calibration
+* **Re-calibration** - the `MiCS-5524 recalibrate` button starts a clean-air calibration
   from Home Assistant and refreshes all five gas sub-sensors, which share one
-  physical sensor. Press it *only* in clean air; the reference is stored in flash.
+  physical sensor. Press it *only* in clean air; while `air_reference:` is pinned, the result
+  lasts until the next reboot.
   The MQ-8 has no runtime recalibration: re-flash it with `r0:` pinned or with
   `persist: false`.
 * **Firmware updates** - `esphome run config.yaml` over OTA, then press `EN` once

@@ -122,7 +122,7 @@ sensor:
 | `ratio_sensor`, `rs_sensor`, `voltage_sensor` | – | Optional sub-entities receiving the RS/R0 ratio, RS (kOhm) and AO voltage (V); declared inline like `correction_sensor`. |
 | `log_sensor` | – | Optional text sensor that mirrors the component log into Home Assistant (per-update chain, calibration messages, warnings) - the same text the serial console prints. Declared inline (`name:`), not by id. The per-update line is mirrored at most every 30 s (the console keeps every line), calibration messages and warnings immediately. |
 | `log_ppm` | `false` | Log the value that is about to be published at **`INFO`** on every update, e.g. `[I][mq_gas_sensors]: 'MQ-8 H2': 93.7 ppm` - the "normal mode" line. The detailed chain (`V=... RS=... ratio=... (correction=...) -> ... ppm`) stays at `DEBUG` and appears once the `mq_gas_sensors` tag is back at `DEBUG`. Console only: the line is *not* mirrored to `log_sensor` (a text state per second would flood the recorder). |
-| `update_interval` | `60s` | Normal sensor polling interval.  The shipped `packages/mq8.yaml` overrides it with its `mq8_update_interval` (`1s` by default). |
+| `update_interval` | `60s` | Normal sensor polling interval.  The shipped `packages/mq8.yaml` overrides it with its `mq8_update_interval` (`5s` by default). |
 
 With `pin:`, the generated `adc` entry is validated by the ADC platform's own
 schema and stored inside this sensor's configuration under the internal

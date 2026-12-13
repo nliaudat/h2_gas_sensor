@@ -66,7 +66,7 @@ captive_portal:
 * `version: 3` is the modern UI (version 1 is deprecated and removed in ESPHome
   2027.1).
 * `log: false` - streaming the log to the browser costs RAM/CPU while the gas
-  entities update at 1 Hz; read the log with `esphome logs` or in Home Assistant
+  entities update every 5 s; read the log with `esphome logs` or in Home Assistant
   instead.
 * `captive_portal:` answers the "is there a captive portal?" probe that phones
   and laptops send on a fresh AP and serves the Wi-Fi credentials form, so a

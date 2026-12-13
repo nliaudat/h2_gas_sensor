@@ -9,8 +9,8 @@
 # certified alarm: it is a hobby-grade indicator on an uncertified board.
 #
 # Requires `packages/mq8.yaml` (it reads `id: mq8`): keep the include *after*
-# `mq8:` in config.yaml, the `on_value` fragments below are merged into its
-# sensors with `!extend` (the same pattern as `packages/dht22.yaml`).  Minimal
+# `mq8:` in config.yaml, the `on_value` fragment below is merged into that
+# sensor with `!extend` (the same pattern as `packages/dht22.yaml`).  Minimal
 # combination: ../tests/test_alarm_package.yaml
 #
 # States (thresholds from ../../docs/h2_thresholds.md, see both substitutions):
@@ -191,7 +191,8 @@ script:
           const float ppm = id(mq8).state;
           // A pin voltage near the ADC ceiling means "at least this much": the
           // ppm value computed from it can stay far below the real level.
-          const bool saturated = id(${name}_mq8_adc).state >= ${alarm_saturation_v};
+          // Sampled here: the ADC entity may be slow, or off (`never`).
+          const bool saturated = id(${name}_mq8_adc).sample() >= ${alarm_saturation_v};
           int level = 1;
           if (ppm >= ${alarm_danger_ppm}) {
             level = 3;
@@ -212,11 +213,8 @@ script:
           call.perform();
 
 sensor:
-  # Re-evaluate on every value of both inputs; the script only acts on a change.
+  # Re-evaluate on every MQ-8 value; the script only acts on a change.
   - id: !extend mq8
-    on_value:
-      - script.execute: ${name}_alarm_state
-  - id: !extend ${name}_mq8_adc
     on_value:
       - script.execute: ${name}_alarm_state
 

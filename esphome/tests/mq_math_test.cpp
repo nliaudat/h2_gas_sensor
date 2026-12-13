@@ -17,6 +17,7 @@
 
 #include "mq_math.h"
 
+using namespace esphome::mq_gas_sensors;
 using namespace esphome::mq_gas_sensors::mqmath;
 
 static int failures = 0;
@@ -56,12 +57,12 @@ int main() {
   std::printf("\n== MQ-8 (H2) curve: a=976.97, b=-0.688, RS/R0 in clean air = 70 ==\n");
   const float mq8_a = 976.97f;
   const float mq8_b = -0.688f;
-  check_close("ppm at ratio = 1 equals a", ppm_from_ratio(mq8_a, mq8_b, 1.0f, REGRESSION_EXPONENTIAL), mq8_a);
-  check_close("ppm at ratio = 70 (clean air)", ppm_from_ratio(mq8_a, mq8_b, 70.0f, REGRESSION_EXPONENTIAL),
+  check_close("ppm at ratio = 1 equals a", ppm_from_ratio(mq8_a, mq8_b, 1.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL), mq8_a);
+  check_close("ppm at ratio = 70 (clean air)", ppm_from_ratio(mq8_a, mq8_b, 70.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL),
               976.97 * std::pow(70.0, -0.688));
-  check_close("ppm at ratio = 70 (clean air) ~ 52.5 ppm", ppm_from_ratio(mq8_a, mq8_b, 70.0f, REGRESSION_EXPONENTIAL),
+  check_close("ppm at ratio = 70 (clean air) ~ 52.5 ppm", ppm_from_ratio(mq8_a, mq8_b, 70.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL),
               52.47, 0.5);
-  check_close("ppm at ratio = 0.5 (H2 up)", ppm_from_ratio(mq8_a, mq8_b, 0.5f, REGRESSION_EXPONENTIAL),
+  check_close("ppm at ratio = 0.5 (H2 up)", ppm_from_ratio(mq8_a, mq8_b, 0.5f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL),
               976.97 * std::pow(0.5, -0.688));
 
   std::printf("\n== R0 calibration (R0 = RS_air / ratio_in_clean_air) ==\n");
@@ -69,36 +70,36 @@ int main() {
   const double r0 = r0_from_clean_air(static_cast<float>(rs_air), 70.0f);
   check_close("r0_from_clean_air(RS_air, 70)", r0, rs_air / 70.0);
   check_close("ratio back in clean air is 70",
-              ratio_from_rs(static_cast<float>(rs_air), static_cast<float>(r0), 0.0f, RATIO_RS_R0), 70.0, 1e-3);
+              ratio_from_rs(static_cast<float>(rs_air), static_cast<float>(r0), 0.0f, RatioMode::RATIO_MODE_RS_R0), 70.0, 1e-3);
   check_close(
       "clean air reading round trips to ~52 ppm",
-      ppm_from_ratio(mq8_a, mq8_b, ratio_from_rs(static_cast<float>(rs_air), static_cast<float>(r0), 0.0f, RATIO_RS_R0),
-                     REGRESSION_EXPONENTIAL),
+      ppm_from_ratio(mq8_a, mq8_b, ratio_from_rs(static_cast<float>(rs_air), static_cast<float>(r0), 0.0f, RatioMode::RATIO_MODE_RS_R0),
+                     RegressionMethod::REGRESSION_METHOD_EXPONENTIAL),
       52.47, 0.5);
   check_close("r0_from_clean_air(0, 70) is 0", r0_from_clean_air(0.0f, 70.0f), 0.0);
   check_close("r0_from_clean_air(RS, 0) is 0", r0_from_clean_air(10.0f, 0.0f), 0.0);
 
   std::printf("\n== R0/RS mode (MQUnifiedsensor readSensorR0Rs) ==\n");
   check_close("ratio R0/RS = 1/70 in clean air",
-              ratio_from_rs(static_cast<float>(rs_air), static_cast<float>(r0), 0.0f, RATIO_R0_RS), 1.0 / 70.0, 1e-6);
+              ratio_from_rs(static_cast<float>(rs_air), static_cast<float>(r0), 0.0f, RatioMode::RATIO_MODE_R0_RS), 1.0 / 70.0, 1e-6);
 
   std::printf("\n== Linear regression (MQ-131 O3: a=0.41195, b=-0.4708) ==\n");
-  check_close("ppm at ratio = 1", ppm_from_ratio(0.41195f, -0.4708f, 1.0f, REGRESSION_LINEAR),
+  check_close("ppm at ratio = 1", ppm_from_ratio(0.41195f, -0.4708f, 1.0f, RegressionMethod::REGRESSION_METHOD_LINEAR),
               std::pow(10.0, (std::log10(1.0) + 0.4708) / 0.41195));
-  check_close("ppm at ratio = 1 ~ 13.9", ppm_from_ratio(0.41195f, -0.4708f, 1.0f, REGRESSION_LINEAR), 13.9, 0.1);
+  check_close("ppm at ratio = 1 ~ 13.9", ppm_from_ratio(0.41195f, -0.4708f, 1.0f, RegressionMethod::REGRESSION_METHOD_LINEAR), 13.9, 0.1);
 
   std::printf("\n== Linear regression with negative a (MQ-135 NH3: a=-0.47712, b=0.4491) ==\n");
-  check_close("ppm at ratio = 1", ppm_from_ratio(-0.47712f, 0.4491f, 1.0f, REGRESSION_LINEAR),
+  check_close("ppm at ratio = 1", ppm_from_ratio(-0.47712f, 0.4491f, 1.0f, RegressionMethod::REGRESSION_METHOD_LINEAR),
               std::pow(10.0, (0.0 - 0.4491) / -0.47712));
 
   std::printf("\n== Guards and clamps ==\n");
   check_close("ratio 0 -> FLT_MAX (saturated end, clamped later)",
-              ppm_from_ratio(mq8_a, mq8_b, 0.0f, REGRESSION_EXPONENTIAL), FLT_MAX);
-  check_nan("a = 0 -> NaN", ppm_from_ratio(0.0f, mq8_b, 3.0f, REGRESSION_EXPONENTIAL));
+              ppm_from_ratio(mq8_a, mq8_b, 0.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL), FLT_MAX);
+  check_nan("a = 0 -> NaN", ppm_from_ratio(0.0f, mq8_b, 3.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL));
   // MQ-3 CH4 curve (a=2e31, b=19.01): 2e31 * 10^19.01 exceeds FLT_MAX -> FLT_MAX
-  check_close("log overflow -> FLT_MAX", ppm_from_ratio(2e31f, 19.01f, 10.0f, REGRESSION_EXPONENTIAL), FLT_MAX);
+  check_close("log overflow -> FLT_MAX", ppm_from_ratio(2e31f, 19.01f, 10.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL), FLT_MAX);
   // b=max, tiny ratio -> 10^-3800 underflows -> 0
-  check_close("log underflow -> 0 ppm", ppm_from_ratio(1.0f, 100.0f, 1e-38f, REGRESSION_EXPONENTIAL), 0.0);
+  check_close("log underflow -> 0 ppm", ppm_from_ratio(1.0f, 100.0f, 1e-38f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL), 0.0);
   check_close("clamp_a(NAN) -> 0", clamp_a(NAN), 0.0);
   check_close("clamp_a(> MQ_MAX_A) -> MQ_MAX_A", clamp_a(static_cast<float>(MQ_MAX_A * 10.0)), MQ_MAX_A);
   check_close("clamp_a(< -MQ_MAX_A) -> -MQ_MAX_A", clamp_a(static_cast<float>(-MQ_MAX_A * 10.0)), -MQ_MAX_A);
@@ -116,26 +117,26 @@ int main() {
   // Their MQ-8 H2 curve: a = 18391.5667, b = -1.4494, PPM = (ratio / a)^(1 / b).
   const float ds_a = 18391.5667f;
   const float ds_b = -1.4494f;
-  check_close("inverse: ppm at ratio = 70 (clean air)", ppm_from_ratio(ds_a, ds_b, 70.0f, REGRESSION_INVERSE),
+  check_close("inverse: ppm at ratio = 70 (clean air)", ppm_from_ratio(ds_a, ds_b, 70.0f, RegressionMethod::REGRESSION_METHOD_INVERSE),
               std::pow(70.0 / 18391.5667, 1.0 / -1.4494));
   check_close("inverse: ppm at ratio = 70 ~ 46.7 (published value)",
-              ppm_from_ratio(ds_a, ds_b, 70.0f, REGRESSION_INVERSE), 46.7, 0.5);
-  check_close("inverse: ppm at ratio = 10", ppm_from_ratio(ds_a, ds_b, 10.0f, REGRESSION_INVERSE),
+              ppm_from_ratio(ds_a, ds_b, 70.0f, RegressionMethod::REGRESSION_METHOD_INVERSE), 46.7, 0.5);
+  check_close("inverse: ppm at ratio = 10", ppm_from_ratio(ds_a, ds_b, 10.0f, RegressionMethod::REGRESSION_METHOD_INVERSE),
               std::pow(10.0 / 18391.5667, 1.0 / -1.4494));
-  check_close("inverse: ppm at ratio = 1", ppm_from_ratio(ds_a, ds_b, 1.0f, REGRESSION_INVERSE), 875.4, 5.0);
+  check_close("inverse: ppm at ratio = 1", ppm_from_ratio(ds_a, ds_b, 1.0f, RegressionMethod::REGRESSION_METHOD_INVERSE), 875.4, 5.0);
   // A' = a^(-1/b), b' = 1/b  =>  a' * ratio^b' reproduces the inverse form.
   check_close("inverse == exponential with a'=875.4, b'=-0.68994 (ratio 70)",
-              ppm_from_ratio(ds_a, ds_b, 70.0f, REGRESSION_INVERSE), 875.4 * std::pow(70.0, -0.68994), 0.1);
+              ppm_from_ratio(ds_a, ds_b, 70.0f, RegressionMethod::REGRESSION_METHOD_INVERSE), 875.4 * std::pow(70.0, -0.68994), 0.1);
   check_close("inverse == exponential with a'=875.4, b'=-0.68994 (ratio 1)",
-              ppm_from_ratio(ds_a, ds_b, 1.0f, REGRESSION_INVERSE), 875.4 * std::pow(1.0, -0.68994), 0.5);
+              ppm_from_ratio(ds_a, ds_b, 1.0f, RegressionMethod::REGRESSION_METHOD_INVERSE), 875.4 * std::pow(1.0, -0.68994), 0.5);
   check_close("inverse: the two MQ-8 datasets differ by ~11 % in clean air",
-              100.0 * (ppm_from_ratio(ds_a, ds_b, 70.0f, REGRESSION_INVERSE) /
-                           ppm_from_ratio(mq8_a, mq8_b, 70.0f, REGRESSION_EXPONENTIAL) -
+              100.0 * (ppm_from_ratio(ds_a, ds_b, 70.0f, RegressionMethod::REGRESSION_METHOD_INVERSE) /
+                           ppm_from_ratio(mq8_a, mq8_b, 70.0f, RegressionMethod::REGRESSION_METHOD_EXPONENTIAL) -
                        1.0),
               -11.1, 0.2);
-  check_close("inverse: ratio 0 -> FLT_MAX (saturated end)", ppm_from_ratio(ds_a, ds_b, 0.0f, REGRESSION_INVERSE),
+  check_close("inverse: ratio 0 -> FLT_MAX (saturated end)", ppm_from_ratio(ds_a, ds_b, 0.0f, RegressionMethod::REGRESSION_METHOD_INVERSE),
               FLT_MAX);
-  check_nan("inverse: a = 0 -> NaN", ppm_from_ratio(0.0f, ds_b, 3.0f, REGRESSION_INVERSE));
+  check_nan("inverse: a = 0 -> NaN", ppm_from_ratio(0.0f, ds_b, 3.0f, RegressionMethod::REGRESSION_METHOD_INVERSE));
 
   std::printf("\n== Temperature/humidity correction (MQDataScience Correction.cpp) ==\n");
   // MQ-8 constants: a 0.8559 -> 0.8201, b -0.0611 -> -0.0606, c 0.1673 -> 0.1492.
@@ -179,13 +180,13 @@ int main() {
 
   const float corr_40_20 = correction_coefficient(40.0f, 20.0f, mq8_tc);
   check_close("clean air (ratio 70) at RH 40 / 20 degC: ~48.8 instead of 52.5 ppm",
-              ppm_from_ratio(mq8_a, mq8_b, apply_correction(70.0f, corr_40_20), REGRESSION_EXPONENTIAL),
+              ppm_from_ratio(mq8_a, mq8_b, apply_correction(70.0f, corr_40_20), RegressionMethod::REGRESSION_METHOD_EXPONENTIAL),
               976.97 * std::pow(70.0 / 0.8997, -0.688), 0.5);
   check_close("ppm scaling exponent used by the docs is |b'| = 0.68994",
               100.0 * (std::pow(static_cast<double>(corr_40_20), tc_scale_exponent) - 1.0), -7.0, 0.2);
   // An uncorrected reading must be bit-identical to the regression alone.
   check_close("correction = 1 reproduces the uncorrected curve",
-              ppm_from_ratio(mq8_a, mq8_b, apply_correction(70.0f, 1.0f), REGRESSION_EXPONENTIAL),
+              ppm_from_ratio(mq8_a, mq8_b, apply_correction(70.0f, 1.0f), RegressionMethod::REGRESSION_METHOD_EXPONENTIAL),
               976.97 * std::pow(70.0, -0.688));
 
   if (failures == 0) {

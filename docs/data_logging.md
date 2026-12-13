@@ -25,9 +25,9 @@ columns, all taken from the *last published value* of an existing entity:
 | `humidity` | ambient humidity (DHT22) | 10 | -3276.7 - 3276.7 %RH |
 
 The two ratios (`MQ-8 RS-R0 ratio`, `MiCS-5524 ratio`) are **not** in the file.
-They stay live entities - the 1 Hz log and the Home Assistant recorder keep them -
-but a record costs `4 + 2 * columns` bytes, so two fewer columns buy 22.3 days of
-history out of the same `max_file_size` instead of 16.7 (see the capacity
+They stay live entities - the live log and the Home Assistant recorder keep them -
+but a record costs `4 + 2 * columns` bytes, so two fewer columns buy 12.9 days of
+history out of the same `max_file_size` instead of 9.7 (see the capacity
 section); the two ppm values plus the ambient pair are what a later reading of an
 event needs.
 
@@ -128,17 +128,17 @@ app slots are outside that range, so a targeted erase keeps them - unlike an
 
 ## Capacity and retention
 
-The capacity follows from `max_file_size` (default `384KB`) and the number of
+The capacity follows from `max_file_size` (`224KB` in the package) and the number of
 columns - one record is `4 + 2 * columns` bytes, a block holds 84 of them with 4
 columns. The numbers below are asserted by
 [`../esphome/tests/tsdb_math_test.cpp`](../esphome/tests/tsdb_math_test.cpp):
 
 | Columns | Bytes/record | Records/block | `max_file_size` | Records | File at capacity | History at 60 s | History at 5 min |
 |---|---|---|---|---|---|---|---|
-| 4 (shipped) | 12 | 84 | 384 KB | 32 088 | 392 872 B (384 KB) | 22.3 days | 111.4 days |
+| 4 (shipped) | 12 | 84 | 224 KB | 18 648 | 228 752 B (223 KB) | 12.9 days | 64.8 days |
 
 `capacity_for_bytes()` is deliberately a little more conservative than the
-engine's own `TSDB_CALC_MAX_RECORDS()` (which would allow 32 597 records): the
+engine's own `TSDB_CALC_MAX_RECORDS()` (which would allow 32 597 records for 384 KB): the
 file really stays inside `max_file_size` instead of growing ~1.6 % past it.
 
 The database is a **ring buffer**: once the capacity is reached the oldest row is
@@ -156,8 +156,9 @@ Other budgets, same four columns (measured by the same host test):
 | `max_file_size` | Records | File at capacity | History at 60 s |
 |---|---|---|---|
 | 128 KB | 10 584 | 130 272 B | 7.4 days |
+| 224 KB (shipped) | 18 648 | 228 752 B | 12.9 days |
 | 256 KB | 21 336 | 261 576 B | 14.8 days |
-| 384 KB (shipped) | 32 088 | 392 872 B | 22.3 days |
+| 384 KB | 32 088 | 392 872 B | 22.3 days |
 | 768 KB | 64 260 | 785 744 B | 44.6 days |
 
 A 1 MB budget is possible in principle (85 764 records) but needs a partition of
@@ -177,7 +178,7 @@ OTA slots. On this 4 MB flash, with the firmware the history package produces
 | `1MB` | 1.25 MB | 77 % | still usable, little headroom |
 | `1.5MB` | 1.0 MB | 96 % | do not: no room left for the firmware to grow |
 
-So `512KB`/`384KB` is the comfortable choice and `1MB`/`768KB` the practical
+So `512KB` (with `224KB`) is the comfortable choice and `1MB`/`768KB` the practical
 maximum on this 4 MB flash.
 
 ## Flash and RAM cost (measured baseline)
@@ -256,9 +257,9 @@ TLS data of the IDF components. An exact attribution needs an A/B build (comment
 the `tsdb: !include` line, rebuild, diff `--archives`), because `esphome clean`
 deletes the older map file.
 
-Decision (2026-09-25): the shipped `512KB`/`384KB` stays as it is - the 565 493
+Decision (2026-09-25, when the file budget was `384KB`): the `512KB` partition stays as it is - the 565 493
 bytes of the app slot that stay free (~1 - 2 KB per release of headroom), an
-untouched IRAM and the 22.3 days of history are worth the 40 KB.
+untouched IRAM and the history are worth the 40 KB.
 
 ## Durability: what a power cut costs
 
@@ -312,14 +313,14 @@ database slow in earlier engine versions.
 1. **Aggregates** - `... history H2 average 1h` (and the trace average) are
    published every `aggregate_interval` (5 min) as ordinary sensors: they appear
    in the Home Assistant history, need no extra network surface and cover a
-   window longer than the (excluded) 1 Hz stream. Without a row in the window
+   window longer than the (excluded) live stream. Without a row in the window
    they are `unknown`, never `0`.
 2. **CSV dump** - the `... history dump (log)` button prints the newest
    `dump_rows` (60) rows **that are stored** to the log. The window is the last
    `dump_rows` write intervals ending at the newest record, doubled as a margin
    for timestamp jitter and a single gap, so the engine can **seek** to it in
    O(log n) block reads: a press reads a bounded window instead of scanning the
-   whole history, and no longer stalls the loop (or the 1 s readings) while it
+   whole history, and no longer stalls the loop (or the live readings) while it
    runs. Only a gap wider than the margin leaves that window with fewer rows than
    asked for - the dump then widens it once to the whole history, so the newest
    `dump_rows` *stored* rows are still what you get, and the log says that it

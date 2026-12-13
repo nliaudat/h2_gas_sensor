@@ -21,7 +21,7 @@
 #   that entity off, the ppm value is unaffected), `mq8_diag_interval` is the
 #   publish throttle of the RS / ratio / T-RH diagnostics and
 #   `mq8_trh_update_interval` the two commented T/RH examples at the end.
-#   1 Hz for the gas entry is deliberate: the MOX heater runs continuously, so
+#   A short (5 s) interval for the gas entry is deliberate: the MOX heater runs continuously, so
 #   slower polling saves nothing.  Slow down the diagnostics instead when the
 #   Home Assistant recorder matters (../../docs/home_assistant_alerts.md).
 #
@@ -52,9 +52,9 @@ substitutions:
   mq8_rl: "10.0"  # load resistor of the module in kOhm
   # Update intervals - the cadence of every entity of this package (see the header
   # comment).  The component's own default is 60s.
-  mq8_update_interval: 1s  # H2 (MQ-8) - the alarm entity
-  mq8_adc_update_interval: 1s  # raw AO voltage entity; `never` = entity off, ppm unaffected
-  mq8_diag_interval: 1s  # publish throttle of the RS / ratio / T-RH diagnostics
+  mq8_update_interval: 5s  # H2 (MQ-8) - the alarm entity
+  mq8_adc_update_interval: 5s  # raw AO voltage entity; `never` = entity off, ppm unaffected
+  mq8_diag_interval: 5s  # publish throttle of the RS / ratio / T-RH diagnostics
   mq8_trh_update_interval: 60s  # the commented SHT4x / DHT examples (>= 2 s for a DHT)
   # Wiring of the commented ambient T/RH sensor examples at the end of the
   # `sensor:` list - only used when one of them (and the compensation block in

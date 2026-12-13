@@ -1,7 +1,7 @@
 // VENDORED - do not edit. Copy of the component header the build compiles, so the
 // host test next to it asserts the same code that runs on the device.
-//   component: mq_gas_sensors (github://pr#20896, pinned in config.yaml)
-//   revision:  f493561faf8cef8700af37b821ba8f1675726a04
+//   component: mq_gas_sensors (github://pr#20896)
+//   revision:  d7aa0627f5e0f2d786bf68c1da7176be6fa8d3b4
 //   licence:   MIT (c) the ESPHome authors
 // Keep the code below byte-identical to that revision; only this banner is local.
 
@@ -34,24 +34,39 @@
 // same code can be unit tested on the host (see tests/components/mq_gas_sensors/mq_math_test.cpp).
 //
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
 
-namespace esphome::mq_gas_sensors::mqmath {
+namespace esphome::mq_gas_sensors {
 
 /// Regression model, mirrors MQUnifiedsensor's `_regressionMethod`.
-enum RegressionMethod : uint8_t {
-  REGRESSION_EXPONENTIAL = 1,  ///< _PPM = a * ratio^b
-  REGRESSION_LINEAR = 2,       ///< log10(_PPM) = (log10(ratio) - b) / a
-  REGRESSION_INVERSE = 3,      ///< _PPM = (ratio / a)^(1 / b), MQDataScience inverseYaxb()
+enum class RegressionMethod : uint8_t {
+  REGRESSION_METHOD_EXPONENTIAL = 1,  ///< _PPM = a * ratio^b
+  REGRESSION_METHOD_LINEAR = 2,       ///< log10(_PPM) = (log10(ratio) - b) / a
+  REGRESSION_METHOD_INVERSE = 3,      ///< _PPM = (ratio / a)^(1 / b), MQDataScience inverseYaxb()
 };
 
 /// Ratio convention used to evaluate the regression curve.
-enum RatioMode : uint8_t {
-  RATIO_RS_R0 = 0,  ///< RS / R0 - what the published datasheet coefficients expect.
-  RATIO_R0_RS = 1,  ///< R0 / RS - MQUnifiedsensor::readSensorR0Rs() convention.
+enum class RatioMode : uint8_t {
+  RATIO_MODE_RS_R0 = 0,  ///< RS / R0 - what the published datasheet coefficients expect.
+  RATIO_MODE_R0_RS = 1,  ///< R0 / RS - MQUnifiedsensor::readSensorR0Rs() convention.
 };
+
+/// Where the correction comes from (mirrors `CORRECTION_MODES` in `__init__.py`).
+enum class CorrectionMode : uint8_t {
+  CORRECTION_MODE_NONE = 0,           ///< no compensation (default)
+  CORRECTION_MODE_MQDATASCIENCE = 1,  ///< `a + c * exp(b * T)`
+};
+
+/// How the corrected value is clipped to the configured range.
+enum class CorrectionClamp : uint8_t {
+  CORRECTION_CLAMP_ABSOLUTE = 0,  ///< clip to `max_ppm` - the alarm ceiling never moves
+  CORRECTION_CLAMP_SCALED = 1,    ///< clip to `max_ppm * correction` (MQDataScience behaviour)
+};
+
+namespace mqmath {
 
 /// Upper clamp for `setA()` / `setB()` as in MQUnifiedsensor.h.
 static constexpr double MQ_MAX_A = 1e30;
@@ -126,7 +141,7 @@ inline float ratio_from_rs(float rs, float r0, float correction_factor, RatioMod
   if (!std::isfinite(r0) || r0 <= 0.0f)
     return NAN;
   double ratio;
-  if (mode == RATIO_R0_RS) {
+  if (mode == RatioMode::RATIO_MODE_R0_RS) {
     ratio = static_cast<double>(r0) / static_cast<double>(rs);
   } else {
     ratio = static_cast<double>(rs) / static_cast<double>(r0);
@@ -140,7 +155,7 @@ inline float ratio_from_rs(float rs, float r0, float correction_factor, RatioMod
     // the range the curve covers: it reports as the saturated end instead of
     // `unknown`, which would hide it. R0 / RS moves the other way, so the ratio
     // then sits below the clean-air end of the curve: that stays unknown.
-    return mode == RATIO_R0_RS ? NAN : 0.0f;
+    return mode == RatioMode::RATIO_MODE_R0_RS ? NAN : 0.0f;
   }
   return static_cast<float>(ratio);
 }
@@ -172,6 +187,10 @@ inline bool calibration_is_stable(float min_value, float max_value, float mean) 
   return spread <= static_cast<double>(MAX_CALIBRATION_SPREAD) * static_cast<double>(mean);
 }
 
+/// Valid samples a calibration needs: a majority of its attempts, two at least, so
+/// a one-sample run can never become the reference.
+inline uint32_t calibration_required(uint32_t attempts) { return std::max<uint32_t>(attempts / 2 + 1, 2); }
+
 /// True when a source state is recent enough to be used.
 ///
 /// `has_state()` stays true after the last publish, so a source that stops
@@ -182,25 +201,141 @@ inline bool source_is_fresh(bool seen, uint32_t last_ms, uint32_t now_ms, uint32
   return seen && (now_ms - last_ms) <= max_age_ms;
 }
 
+/// Publication cadence of a linked temperature/humidity source, used to tell a
+/// source that is alive from one that stopped updating while it still has a state.
+struct SourceTracker {
+  /// A source that has not delivered a state for this long is treated as missing,
+  /// whatever its cadence: the floor avoids flagging a slow source early.
+  static constexpr uint32_t STALE_MS = 5 * 60 * 1000;
+  /// Allowed age before the first gap is known: bounded, so a source that
+  /// published once and died is still caught.
+  static constexpr uint32_t UNLEARNED_MS = 30 * 60 * 1000;
+  /// Longest age derived from the cadence. Well under half of the 32-bit clock
+  /// (49.7 days), so a stopped source is seen as stale for most of a cycle and
+  /// polling cannot step over the expiry before the timestamp looks recent again.
+  static constexpr uint32_t MAX_DERIVED_MS = 14u * 24 * 60 * 60 * 1000;
+  /// A gap this many times the estimate is an outage, not the cadence.
+  static constexpr uint32_t OUTAGE_FACTOR = 3;
+  /// Weight of the estimate in the moving average: (WEIGHT - 1) parts old, 1 part new.
+  static constexpr uint32_t AVERAGE_WEIGHT = 8;
+  /// Outage-sized gaps in a row after which the source is taken to be slower.
+  static constexpr uint8_t SLOW_GAPS_TO_ADOPT = 2;
+
+  uint32_t last_ms{0};     ///< loop time of the last state
+  uint32_t gap_ms{0};      ///< estimate of the publication interval
+  uint8_t slow_gaps{0};    ///< consecutive gaps that looked like outages
+  bool seen{false};        ///< the last state was finite
+  uint32_t timeout_ms{0};  ///< configured longest age, 0 to derive it from the cadence
+
+  /// A state arrived at `now_ms`. A dropout is not the cadence: a gap far beyond
+  /// the estimate is ignored once, but two in a row mean the source really is
+  /// slower, so a short first gap cannot lock the estimate.
+  void record(float value, uint32_t now_ms) {
+    if (this->last_ms != 0) {
+      const uint32_t gap = now_ms - this->last_ms;
+      // Intervals of days overflow 32 bits once weighted or multiplied.
+      const uint64_t estimate = this->gap_ms;
+      if (estimate == 0) {
+        this->gap_ms = gap;
+      } else if (gap < estimate * OUTAGE_FACTOR) {
+        this->gap_ms = static_cast<uint32_t>((estimate * (AVERAGE_WEIGHT - 1) + gap) / AVERAGE_WEIGHT);
+        this->slow_gaps = 0;
+      } else if (++this->slow_gaps >= SLOW_GAPS_TO_ADOPT) {
+        this->gap_ms = gap;
+        this->slow_gaps = 0;
+      }
+    }
+    this->last_ms = now_ms;
+    this->seen = std::isfinite(value);
+  }
+
+  /// Longest age the last state may have: the configured one, or else three
+  /// publication periods, never below `STALE_MS` or above `MAX_DERIVED_MS`, and a bounded window until the
+  /// first gap is known. `UINT32_MAX` never expires.
+  uint32_t max_age() const {
+    if (this->timeout_ms != 0)
+      return this->timeout_ms;
+    if (this->gap_ms == 0)
+      return UNLEARNED_MS;
+    // A derived age stays bounded (see `MAX_DERIVED_MS`); `UINT32_MAX` is reserved for `never`.
+    const uint64_t periods = static_cast<uint64_t>(this->gap_ms) * OUTAGE_FACTOR;
+    return static_cast<uint32_t>(std::min<uint64_t>(std::max<uint64_t>(periods, STALE_MS), MAX_DERIVED_MS));
+  }
+
+  /// The source delivered a finite state recently enough, judged at `now_ms`.
+  bool fresh(uint32_t now_ms) const { return source_is_fresh(this->seen, this->last_ms, now_ms, this->max_age()); }
+};
+
+/// Limit of a curve as the ratio falls to 0. A curve that grows as the ratio
+/// shrinks (the datasheet direction) approaches FLT_MAX, one that falls
+/// approaches 0, and one the coefficients cannot evaluate returns NaN. The caller
+/// clamps FLT_MAX to its maximum.
+inline float ppm_at_zero(float a, float b, RegressionMethod method) {
+  switch (method) {
+    case RegressionMethod::REGRESSION_METHOD_EXPONENTIAL:
+      if (!(a > 0.0f))
+        return NAN;
+      if (b > 0.0f)
+        return 0.0f;
+      if (b < 0.0f)
+        return FLT_MAX;
+      return a;
+    case RegressionMethod::REGRESSION_METHOD_INVERSE:
+      if (!(a > 0.0f) || b == 0.0f)
+        return NAN;
+      return b > 0.0f ? 0.0f : FLT_MAX;
+    case RegressionMethod::REGRESSION_METHOD_LINEAR:
+      if (a == 0.0f)
+        return NAN;
+      return a > 0.0f ? 0.0f : FLT_MAX;
+  }
+  return NAN;
+}
+
+/// Limit of a curve as the ratio grows without bound, the `r0_rs` end of a
+/// collapsed sensor resistance. Mirrors `ppm_at_zero()`.
+inline float ppm_at_infinity(float a, float b, RegressionMethod method) {
+  switch (method) {
+    case RegressionMethod::REGRESSION_METHOD_EXPONENTIAL:
+      if (!(a > 0.0f))
+        return NAN;
+      if (b > 0.0f)
+        return FLT_MAX;
+      if (b < 0.0f)
+        return 0.0f;
+      return a;
+    case RegressionMethod::REGRESSION_METHOD_INVERSE:
+      if (!(a > 0.0f) || b == 0.0f)
+        return NAN;
+      return b > 0.0f ? FLT_MAX : 0.0f;
+    case RegressionMethod::REGRESSION_METHOD_LINEAR:
+      if (a == 0.0f)
+        return NAN;
+      return a > 0.0f ? FLT_MAX : 0.0f;
+  }
+  return NAN;
+}
+
 /// ratio (+ a, b) -> PPM, MQUnifiedsensor::readSensorR0Rs().
-/// FLT_MAX signals "above the range" so the caller can clamp it: a ratio of
-/// exactly 0 is RS at 0 (V_AO at VCC), the output of a saturated sensor, and
-/// must never be read as clean air. NaN (unusable input, or coefficients the
+/// FLT_MAX signals "above the range" so the caller can clamp it. A ratio of 0 is
+/// the limit of the curve, not automatically the top of the range: a custom curve
+/// can fall towards 0 there, and it is the caller that decides whether a collapsed
+/// sensor resistance means saturation. NaN (unusable input, or coefficients the
 /// method cannot evaluate - a curve with a = 0 has no solution) makes the caller
 /// publish `unknown`.
 inline float ppm_from_ratio(float a, float b, float ratio, RegressionMethod method) {
-  if (!std::isfinite(ratio))
+  if (!std::isfinite(ratio) || ratio < 0.0f)
     return NAN;
-  if (ratio <= 0.0f)
-    return FLT_MAX;
+  if (ratio == 0.0f)
+    return ppm_at_zero(a, b, method);
 
   double log_ppm;
-  if (method == REGRESSION_EXPONENTIAL) {
+  if (method == RegressionMethod::REGRESSION_METHOD_EXPONENTIAL) {
     log_ppm = std::log10(static_cast<double>(a)) + static_cast<double>(b) * std::log10(static_cast<double>(ratio));
-  } else if (method == REGRESSION_INVERSE) {
+  } else if (method == RegressionMethod::REGRESSION_METHOD_INVERSE) {
     // PPM = (ratio / a)^(1/b), MQDataScience inverseYaxb().
     log_ppm = (std::log10(static_cast<double>(ratio)) - std::log10(static_cast<double>(a))) / static_cast<double>(b);
-  } else if (method == REGRESSION_LINEAR) {
+  } else if (method == RegressionMethod::REGRESSION_METHOD_LINEAR) {
     log_ppm = (std::log10(static_cast<double>(ratio)) - static_cast<double>(b)) / static_cast<double>(a);
   } else {
     // An unknown method has no formula; evaluating it as one of the known ones
@@ -321,26 +456,31 @@ inline float apply_correction_inverse(float ratio, float correction) {
   return static_cast<float>(static_cast<double>(ratio) * static_cast<double>(correction));
 }
 
-/// Where the correction comes from (mirrors `CORRECTION_MODES` in `__init__.py`).
-enum CorrectionMode : uint8_t {
-  CORRECTION_NONE = 0,           ///< no compensation (default)
-  CORRECTION_MQDATASCIENCE = 1,  ///< `a + c * exp(b * T)`
-};
-
-/// How the corrected value is clipped to the configured range.
-enum CorrectionClamp : uint8_t {
-  CLAMP_ABSOLUTE = 0,  ///< clip to `max_ppm` - the alarm ceiling never moves
-  CLAMP_SCALED = 1,    ///< clip to `max_ppm * correction` (MQDataScience behaviour)
-};
+/// Curve value at a collapsed sensor resistance, i.e. the analog output at the
+/// supply rail. In `rs_r0` mode the corrected ratio is the correction offset
+/// itself (RS/R0 is 0 there, plus the offset, clamped at zero like the reading
+/// path) with the ambient correction applied; in `r0_rs` mode it grows without
+/// bound. The result is the curve limit at that end: FLT_MAX for "the top of the
+/// range", 0 for a curve that falls to zero, NaN when the coefficients cannot
+/// evaluate it.
+inline float rail_ppm(float a, float b, RegressionMethod method, RatioMode mode, float correction_factor,
+                      float correction = 1.0f) {
+  if (mode == RatioMode::RATIO_MODE_R0_RS)
+    return ppm_at_infinity(a, b, method);
+  const float ratio = correction_factor > 0.0f ? correction_factor : 0.0f;
+  return ppm_from_ratio(a, b, apply_correction(ratio, correction), method);
+}
 
 /// Clamp a (possibly corrected) PPM value to the configured range.
 inline float clamp_ppm_corrected(float ppm, float min_ppm, float max_ppm, float correction, CorrectionClamp mode) {
   float upper = max_ppm;
-  if (mode == CLAMP_SCALED)
+  if (mode == CorrectionClamp::CORRECTION_CLAMP_SCALED)
     upper = static_cast<float>(static_cast<double>(max_ppm) * static_cast<double>(correction));
   if (!std::isfinite(upper) || upper < min_ppm)
     upper = max_ppm;
   return clamp_ppm(ppm, min_ppm, upper);
 }
 
-}  // namespace esphome::mq_gas_sensors::mqmath
+}  // namespace mqmath
+
+}  // namespace esphome::mq_gas_sensors

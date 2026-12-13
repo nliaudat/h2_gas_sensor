@@ -10,7 +10,7 @@
 # What this fixture must keep validating (beyond "Configuration is valid!"):
 # * The `!extend mq8` merge resolves and the package still survives `esphome compile`.
 # * The state script acts only on a change of level.  `on_value` runs on *every*
-#   publish of the two inputs (ppm value and pin voltage), so the lambda keeps the
+#   publish of the ppm value, so the lambda keeps the
 #   last level in `${name}_alarm_level` and returns early when it is unchanged.
 #   Without that check the strobe effect would restart on every publish, and
 #   `esphome config` cannot catch it, so it is called out here.
@@ -32,7 +32,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/esphome/esphome.git
-      ref: f493561faf8cef8700af37b821ba8f1675726a04
+      ref: d7aa0627f5e0f2d786bf68c1da7176be6fa8d3b4
     components: [mq_gas_sensors]
     refresh: never
 
