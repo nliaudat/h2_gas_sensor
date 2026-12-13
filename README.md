@@ -97,7 +97,7 @@ Step by step, with the wiring details and the calibration workflow:
 | `CO` / `NH3` / `C2H5OH` / `CH4` (MiCS-5524) | ppm | the same analog output read through the other vendor curves (optional package) |
 
 Plus the diagnostics (`MQ-8 AO voltage`, `MQ-8 RS-R0 ratio`, `MQ-8 RS`,
-`MQ-8 T-RH correction`, `MQ-8 logs`, `MiCS-5524 ratio`, `MiCS-5524 logs`,
+`MQ-8 T-RH correction`, `MQ-8 logs`, `MiCS-5524 ratio`,
 `WiFi Signal`), the `ambient temperature` / `ambient humidity` entities of
 [`esphome/packages/dht22.yaml`](esphome/packages/dht22.yaml) (which also select
 the MQ-8 compensation) and a `restart` switch. The four extra MiCS-5524 gas
@@ -109,7 +109,8 @@ and paste-ready automations:
 
 The optional local pre-alarm (`packages/alarm.yaml`) adds an `alarm LEDs` light
 and an `alarm test` button: amber LEDs plus a beep every 5 s from 4 000 ppm
-(10 % of the LEL, the early-warning band) and red **without** the buzzer from
+(10 % of the LEL, the early-warning band), or earlier when the MQ-8 pin voltage
+reaches 3.0 V (ADC range limit), and red **without** the buzzer from
 10 000 ppm, where the MQ-8 sits at its ceiling and the reading may already be past
 50 % of the LEL.  It is a local indicator, not a certified detector - see
 [`docs/local_alarm.md`](docs/local_alarm.md).

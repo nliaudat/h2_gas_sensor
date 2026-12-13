@@ -1,7 +1,7 @@
 # MiCS-5524 guide - hardware, wiring and calibration
 
 Component reference:
-[`../esphome/components/mics_5524_gas_sensor/README.md`](../esphome/components/mics_5524_gas_sensor/README.md).
+[`components/mics_5524.md`](components/mics_5524.md).
 Formulas and provenance: [`mics5524_conversion.md`](mics5524_conversion.md).
 
 ## What it is (and is not)
@@ -27,18 +27,19 @@ module A0  -> voltage_divider -> ADC1 pin  (or directly into an ADS1115 input)
 module EN  -> GPIO (+ inverted: true)      (LOW = enabled on the Fermion and clones)
 ```
 
-* The output swings up to 5 V while the ESP32 ADC stops measuring correctly
-  around 3.1-3.3 V with `attenuation: 12db`, so use a divider - **10 kOhm in
-  series / 20 kOhm to ground** (`voltage_divider: {r1: 10.0, r2: 20.0}` -> multiplier
-  1.5) maps 5 V to 3.33 V. The vendor model only needs the ratio to be
-  *compensated*, not to be a specific value.
+* The output swings up to 5 V while the ESP32 ADC measures linearly only up to
+  2.45 V at `attenuation: 12db` (it saturates around 3.1 V), so use a divider -
+  **10 kOhm in series / 20 kOhm to ground** (`voltage_divider: {r1: 10.0, r2:
+  20.0}` -> multiplier 1.5) maps 5 V to 3.33 V. The vendor model only needs the
+  ratio to be *compensated*, not to be a specific value.
 * **The ESP32 ADC pins are not 5 V tolerant** (absolute maximum VDD + 0.3 V =
   3.6 V): never wire `A0` straight to a GPIO, and do not treat the series
-  resistor as protection. 3.33 V is a hair above the ESP32's 3.3 V recommended
-  maximum, which is why the packages declare `adc_input_max: 3.33` (the very top
-  of the range may read non-linearly). Use 10k/10k (5 V -> 2.5 V) if you care
-  about the top of the range, or an ADS1115. The component rejects configurations
-  that could exceed `adc_pin_max` (3.6 V) at compile time.
+  resistor as protection. 3.33 V is above the 2.45 V a 12 dB ADC measures, which
+  is why the packages declare `adc_input_max: 3.33` (the very top of the range
+  reads non-linearly and clips around 3.1 V). Use 9.1k instead of the 20k
+  (5 V -> 2.37 V) if you care about the top of the range, or an ADS1115. The
+  component rejects configurations that could exceed `adc_pin_max` (3.6 V) at
+  compile time.
 * Use an ADC1 pin (GPIO32-39); ADC2 is unavailable while Wi-Fi is active.
 * **ADS1115 alternative** (recommended if you want resolution): the 16-bit
   ADS1115 with gain `6.144 V` accepts the 0-5 V output directly (no divider) and
@@ -119,8 +120,8 @@ packages:
 
 ## Publishing several gases
 
-The package instantiates one `mics_5524_gas_sensor` entry per gas of the vendor
-table, all reading the same `A0`:
+The package declares all five gases as sub-sensors of one `mics_5524` hub, all
+converted from the same `A0` reading:
 
 | Entity (suffix of `friendly_name`) | Vendor curve |
 |---|---|
@@ -138,21 +139,21 @@ required for the four extra gases (only CO also ships with
 **They are not five measurements.** There is a single analog output, so all five
 entities are the same `ratio = (VCC - V_AO) / x_air` pushed through five
 different curves: a reading shown as some ppm of H2 becomes a different number
-when the same signal is read as CO, purely because the curves differ. Each entry
-captures and persists its own clean-air reference on the first boot, and the
-ratio / scaled-voltage diagnostics are linked to the H2 entry only (the ratio is
-identical for all five). Use the extra entities to see how the other gases would
-interpret the same signal, never as independent readings - keep the alerting on
-`H2 trace` (and the MQ-8).
+when the same signal is read as CO, purely because the curves differ. The hub
+captures and persists one clean-air reference on the first boot and every gas
+converts from it, and the ratio / scaled-voltage diagnostics belong to the hub
+(the ratio is identical for all five). Use the extra entities to see how the
+other gases would interpret the same signal, never as independent readings - keep
+the alerting on `H2 trace` (and the MQ-8).
 
-Only the H2 entry logs its value (`log_ppm: true` in
-[`../esphome/packages/mics5524.yaml`](../esphome/packages/mics5524.yaml)): one
-`INFO` line per update, e.g. `[I][mics_5524_gas_sensor]: 'H2': 0.0 ppm`.  The
-four views stay silent, and the whole chain per gas
-(`V_AO=… V, x=…, ratio=… -> … ppm`) is logged at `DEBUG` - set the
-`mics_5524_gas_sensor` tag back to `DEBUG` under `logger.logs` to read it
-([`troubleshooting.md`](troubleshooting.md#reading-the-log) explains the `[S]`
-lines that `esphome logs` adds on top).
+The conversion of each gas is logged at `DEBUG`
+(`'H2': ratio=… -> … ppm`), the boot, warm-up and calibration messages at
+`INFO`; there is no separate value line upstream.  Set the `mics_5524` tag back
+to `DEBUG` under `logger.logs` to read the per-update chain - the `[S]` lines
+that `esphome logs` adds on top are explained in
+[`troubleshooting.md`](troubleshooting.md#reading-the-log).  Keep the whole tag
+at `INFO` in normal operation: that is the coverage of
+[`../esphome/config.yaml`](../esphome/config.yaml).
 
 ## Confidence checklist before trusting a reading
 

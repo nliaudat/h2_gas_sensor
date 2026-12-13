@@ -9,8 +9,8 @@
 # certified alarm: it is a hobby-grade indicator on an uncertified board.
 #
 # Requires `packages/mq8.yaml` (it reads `id: mq8`): keep the include *after*
-# `mq8:` in config.yaml, the `on_value_range` fragment below is merged into that
-# sensor with `!extend` (the same pattern as `packages/dht22.yaml`).  Minimal
+# `mq8:` in config.yaml, the `on_value` fragments below are merged into its
+# sensors with `!extend` (the same pattern as `packages/dht22.yaml`).  Minimal
 # combination: ../tests/test_alarm_package.yaml
 #
 # States (thresholds from ../../docs/h2_thresholds.md, see both substitutions):
@@ -21,6 +21,9 @@
 #   below 4000               ok             green, heartbeat  silent
 #   4000 .. 9999             early warning  amber, slow       one beep / 5 s
 #   10000 and above          danger         red, fast         SILENT
+#
+#   A pin voltage of `alarm_saturation_v` or more counts as early warning at
+#   least, whatever the ppm value says (see below).
 #
 #   4 000 ppm = 10 % of the H2 LEL  -> early warning (the local pre-alarm band)
 #   10 000 ppm = 25 % of the H2 LEL -> the MQ-8 ceiling (its `max_ppm: 10000`)
@@ -33,6 +36,15 @@
 # making noise and keeps showing the (visual) danger state.  Raising
 # `alarm_danger_ppm` to 20000 only makes sense together with an MQ-8 `max_ppm`
 # above 20 000, which extrapolates the curve outside its documented range.
+#
+# Saturation backstop (`alarm_saturation_v`)
+#   Through the 10k/20k divider the ADC stops near 3.1 V. With R0 = 0.29 kOhm the
+#   4000 ppm point is 3.32 V on the pin, so the ppm value never gets there. A pin
+#   voltage of 3.0 V or more therefore raises the pre-alarm whatever the ppm value
+#   says (about 390 ppm by the curve at that R0). With another R0 or divider,
+#   check where 3.0 V falls: ../../docs/mq8_sensor_guide.md.  With a 10k/10k
+#   divider the pin never exceeds 2.5 V: set `alarm_saturation_v: "2.25"` (the
+#   same 4.5 V at the sensor output).
 #
 # Wiring
 #   Buzzer: `alarm_buzzer_pin` -> a *passive* piezo (a bare disc, no internal
@@ -61,8 +73,6 @@
 #   gone at 100 % (a static level - see the `rtttl:` block below).  The melody
 #   sits on the disc's 4 kHz resonance (b7 ~ 3.95 kHz) rather than the far
 #   off-resonance e6 of the stock `two_short`, which makes it noticeably louder.
-#   The two `logger.log` strings in the `sensor:` fragment quote the default
-#   numbers - update them too.
 #   There is deliberately no mute switch: nothing in Home Assistant can silence
 #   the local pre-alarm without editing this file.
 
@@ -74,23 +84,18 @@ substitutions:
   alarm_led_channel_colors: GRB  # GRB for RGB, GRBW for an SK6812 RGBW
   alarm_early_ppm: "4000"  # 10 % LEL: LEDs amber, the buzzer starts beeping
   alarm_danger_ppm: "10000"  # 25 % LEL: MQ-8 ceiling - buzzer silent, LEDs red
+  alarm_saturation_v: "3.0"  # ADC pin volts that also raise the pre-alarm (see the header)
   alarm_beep_interval: 5s  # repeat interval of the pre-alarm beep
   alarm_rtttl: "two_short:d=4,o=5,b=100:16b7,16b7"  # the pre-alarm melody (b7 ~ 3.95 kHz, on the 4 kHz disc)
   siren_rtttl: "siren:d=8,o=5,b=100:d,e,d,e,d,e,d,e"  # the siren melody
   alarm_gain: "50%"  # RTTTL duty cycle; ~50 % is the loudest for a passive piezo
   alarm_led_refresh_interval: 60s  # how often the LED state is re-asserted (self-heal)
 
-# Latches whether the last MQ-8 value was invalid (NaN).  `on_value` fires on
-# *every* publish, and the component publishes `unknown` once per second while it
-# has no R0 / is calibrating, so without this latch the state script below (and its
-# `rtttl.stop`) would run at 1 Hz.  Only the transition *into* the invalid state
-# runs the script; the recovery edge is handled by `on_value_range`, which is
-# edge-triggered already.
 globals:
-  - id: ${name}_alarm_no_reading
-    type: bool
+  - id: ${name}_alarm_level
+    type: int
     restore_value: false
-    initial_value: "false"
+    initial_value: "-1"
 
 output:
   - platform: ledc
@@ -177,140 +182,61 @@ light:
             - state: false
               duration: 100ms
 
-# One place that decides the LED state from the current MQ-8 value.  It is called
-# on band changes, while the value is invalid and by the `alarm_led_refresh_interval`
-# self-heal below - never once per second inside a *blinking* band, which keeps the
-# intact.  The invalid case is checked first on purpose: a dead sensor must show
-# blue, never the green of clean air.
+# One place that decides the LED state from the MQ-8 value and its pin voltage.
 script:
   - id: ${name}_alarm_state
     then:
-      - if:
-          condition:
-            lambda: return isnan(id(mq8).state);
-          then:
-            - if:
-                condition:
-                  rtttl.is_playing:
-                    id: ${name}_rtttl
-                then:
-                  - rtttl.stop:
-                      id: ${name}_rtttl
-            - light.turn_on:
-                id: ${name}_alarm_led
-                effect: "no-reading"
-          else:
-            - if:
-                condition:
-                  sensor.in_range:
-                    id: mq8
-                    above: ${alarm_danger_ppm}
-                then:
-                  # Danger: no local sound, only the red LEDs.  The guarded
-                  # `rtttl.stop` only covers a beep that was still running when the
-                  # band flipped (an unconditional stop() would fire the finished
-                  # callback, and log it, even with nothing playing).
-                  - if:
-                      condition:
-                        rtttl.is_playing:
-                          id: ${name}_rtttl
-                      then:
-                        - rtttl.stop:
-                            id: ${name}_rtttl
-                  - light.turn_on:
-                      id: ${name}_alarm_led
-                      effect: "danger"
-                else:
-                  - if:
-                      condition:
-                        sensor.in_range:
-                          id: mq8
-                          above: ${alarm_early_ppm}
-                      then:
-                        - light.turn_on:
-                            id: ${name}_alarm_led
-                            effect: "pre-alarm"
-                      else:
-                        - if:
-                            condition:
-                              rtttl.is_playing:
-                                id: ${name}_rtttl
-                            then:
-                              - rtttl.stop:
-                                  id: ${name}_rtttl
-                        - light.turn_on:
-                            id: ${name}_alarm_led
-                            effect: "ok"
+      - lambda: |-
+          // 0 = no reading, 1 = ok, 2 = early warning, 3 = danger
+          const float ppm = id(mq8).state;
+          // A pin voltage near the ADC ceiling means "at least this much": the
+          // ppm value computed from it can stay far below the real level.
+          const bool saturated = id(${name}_mq8_adc).state >= ${alarm_saturation_v};
+          int level = 1;
+          if (ppm >= ${alarm_danger_ppm}) {
+            level = 3;
+          } else if (saturated || ppm >= ${alarm_early_ppm}) {
+            level = 2;
+          } else if (std::isnan(ppm)) {
+            level = 0;
+          }
+          if (level == id(${name}_alarm_level))
+            return;
+          id(${name}_alarm_level) = level;
+          ESP_LOGI("alarm", "level %d (%.0f ppm, saturated: %s)", level, ppm, YESNO(saturated));
+          if (level != 2 && id(${name}_rtttl).is_playing())
+            id(${name}_rtttl).stop();
+          static const char *const EFFECTS[] = {"no-reading", "ok", "pre-alarm", "danger"};
+          auto call = id(${name}_alarm_led).turn_on();
+          call.set_effect(EFFECTS[level]);
+          call.perform();
 
 sensor:
-  # Merges the band transitions into the MQ-8 entry of `packages/mq8.yaml`.
-  # `on_value_range` only fires when the value *enters* a band (esp. `above:` is
-  # inclusive, `x >= min`) and the first matching range wins - hence the order:
-  # 10 000 ppm belongs to the danger band, 4 000 ppm to the pre-alarm band (the
-  # thresholds of ../../docs/h2_thresholds.md).
-  - platform: mq_gas_sensors
-    id: !extend mq8
-    on_value_range:
-      - above: ${alarm_danger_ppm}
-        then:
-          - script.execute: ${name}_alarm_state
-          - logger.log: "H2 at or above 10000 ppm (25 percent of the LEL) - local buzzer kept silent"
-      - above: ${alarm_early_ppm}
-        below: ${alarm_danger_ppm}
-        then:
-          - script.execute: ${name}_alarm_state
-          - logger.log: "H2 pre-alarm band 4000 - 9999 ppm (10 to 25 percent of the LEL)"
-      - below: ${alarm_early_ppm}
-        then:
-          - script.execute: ${name}_alarm_state
-          - logger.log: "H2 below 4000 ppm (10 percent of the LEL)"
-    # `unknown` (NaN) means no valid reading - the ranges above cannot see it
-    # (every comparison with NaN is false), so it is caught here.  `on_value` fires
-    # on every publish (the component republishes `unknown` once per second), so the
-    # latch limits the script to the transition *into* the invalid state - otherwise
-    # it would re-run (and re-stop the buzzer) at 1 Hz.  The beep timer below cannot
-    # fire on NaN, and the recovery edge is handled by `on_value_range`.
+  # Re-evaluate on every value of both inputs; the script only acts on a change.
+  - id: !extend mq8
     on_value:
-      - if:
-          condition:
-            lambda: |-
-              const bool no_reading = isnan(x);
-              const bool was_no_reading = id(${name}_alarm_no_reading);
-              id(${name}_alarm_no_reading) = no_reading;
-              return no_reading && !was_no_reading;
-          then:
-            - script.execute: ${name}_alarm_state
+      - script.execute: ${name}_alarm_state
+  - id: !extend ${name}_mq8_adc
+    on_value:
+      - script.execute: ${name}_alarm_state
 
 interval:
-  # The audible pre-alarm: one short beep per `alarm_beep_interval` while - and
-  # only while - the value is inside the pre-alarm band.  `sensor.in_range` is
-  # inclusive on both ends, so the "not above the danger threshold" test is what
-  # keeps the danger band silent; the `rtttl.is_playing` guard never cuts a
-  # melody off in the middle.
+  # One short beep per `alarm_beep_interval` in the pre-alarm band only.
   - interval: ${alarm_beep_interval}
     then:
       - if:
           condition:
-            - sensor.in_range:
-                id: mq8
-                above: ${alarm_early_ppm}
-            - not:
-                sensor.in_range:
-                  id: mq8
-                  above: ${alarm_danger_ppm}
-            - not:
-                rtttl.is_playing:
-                  id: ${name}_rtttl
+            lambda: return id(${name}_alarm_level) == 2 && !id(${name}_rtttl).is_playing();
           then:
             - rtttl.play:
                 id: ${name}_rtttl
                 rtttl: "${alarm_rtttl}"
-  # Visual self-heal: re-assert the state every `alarm_led_refresh_interval`, so a
-  # stray command (or the light entity toggled from Home Assistant) cannot leave
-  # the LEDs lying for long.  A once-a-minute restart of a strobe is invisible,
-  # which is why the fast path above uses band changes instead of a 1 s timer.
+  # Re-assert the LEDs in case the light entity was changed by hand.
   - interval: ${alarm_led_refresh_interval}
     then:
+      - globals.set:
+          id: ${name}_alarm_level
+          value: "-1"
       - script.execute: ${name}_alarm_state
 
 button:

@@ -6,16 +6,59 @@ lists the commands below as the "must be clean before a change is done" set.
 
 ## Layout in one paragraph
 
-`esphome/config.yaml` is the entry point (substitutions + package includes),
-`esphome/packages/*.yaml` are the includes, `esphome/components/` holds the three
-custom components (`mq_gas_sensors`, `mics_5524_gas_sensor`, `tsdb`) with their
-own READMEs, `esphome/tests/` holds the host tests and the config fixtures, and
-`esphome/script/` holds the vendored ESPHome CI linter (see
+`esphome/config.yaml` is the entry point (substitutions, package includes and the
+`external_components:` block), `esphome/packages/*.yaml` are the includes,
+`esphome/tests/` holds the host tests, the vendored math headers and the config
+fixtures, `docs/components/` holds the component references, and `esphome/script/`
+holds the vendored ESPHome CI linter (see
 [`../esphome/script/README.md`](../esphome/script/README.md)).
 
-A new component must also be listed in `config.yaml`
-(`external_components: ... components: [...]`): folders under `esphome/components/`
-are not discovered automatically.
+None of the three components lives in this repository: `mq_gas_sensors` and
+`tsdb` are fetched from their pull requests (see below) and `mics_5524` is
+merged into ESPHome. A new component has to be listed in the
+`external_components:` block of `config.yaml` - nothing is discovered
+automatically.
+
+## Upstream revisions
+
+The build tracks the PR heads by default (`github://pr#...` follows the head),
+so the state the documentation and the host tests were written against is
+recorded here. `refresh: always` re-fetches on every `esphome config`/`compile`.
+
+`mq_gas_sensors` is the one exception: it is pinned with the long form
+(`type: git` + `ref:`) to the revision below. Since `b8971d6d2f`
+(2026-11-21) the PR head imports `CONF_SAMPLE_INTERVAL` from
+`esphome.components.const`, a constant that only exists in the unreleased
+ESPHome 2026.12.0-dev (core PR #22900), so ESPHome 2026.11.0 fails during
+`esphome config` with `ImportError: cannot import name
+'CONF_SAMPLE_INTERVAL'`. The long form is the only way to pin a PR head;
+revert to `source: github://pr#20896` + `refresh: always` once a release with
+that constant is installed and the tree has been re-verified against the head
+(a head update that touches `mq_math.h` also needs a fresh vendor copy and a
+host test run, see below).
+
+| Component | Source | Revision this tree was verified against |
+|---|---|---|
+| `mq_gas_sensors` | pinned to `f493561faf...` (long form in `config.yaml`) | `f493561faf8cef8700af37b821ba8f1675726a04` |
+| `tsdb` | `github://pr#20892` | `40b8d412def3b607013bc61a6765554eada28444` |
+| `mics_5524` | merged into ESPHome (PR #21024) | ESPHome `2026.11.0-dev` as installed |
+| `wifi` `ap_mode:` | merged into ESPHome (PR #20077) | ESPHome `2026.11.0-dev` as installed |
+
+The math of each component is compiled from a **vendored copy** of its header
+next to the host test (`esphome/tests/{mq,mics,tsdb}_math.h`, each with the
+revision in its banner), so a host test run always asserts the code the build
+uses. When a PR head changes a header, re-copy it, re-run the tests and update
+the numbers in `docs/` - the banner is the only local addition.
+
+`mq_gas_sensors` needs no local patch: the PCB feeds both gas sensors through a
+10k/20k divider (5 V -> 3.33 V), and a declared `adc_input_max:` is authoritative
+in the PR head since `f493561faf`, the way the merged `mics_5524` component
+treats it - `esphome config config.yaml` builds and only warns that conversions
+above the 2.45 V the ADC measures at `attenuation: 12db` flatten. That warning is
+not noise for the MQ-8: its AO is at 4.98 V (3.32 V on the pin) already at
+4 000 ppm, so the alarm band of `alarm.yaml` reads in the compressed part of the
+ADC. [`mq8_sensor_guide.md`](mq8_sensor_guide.md#analog-output-and-the-adc) lists
+the two improvements (9.1k instead of the 20k, or an ADS1115 on the free I2C).
 
 ## Validate configurations (no hardware needed)
 
@@ -65,13 +108,13 @@ that table in the same change when a build shifts them noticeably.
 ## Host tests (the measurement math)
 
 The math of the three components lives in a header with no ESPHome/ESP-IDF
-dependency, so it compiles and asserts on the host:
+dependency, vendored next to the tests, so it compiles and asserts on the host:
 
 ```bash
 cd esphome/tests
-g++ -std=c++17 -O2 -Wall -Wextra -I ../components/mq_gas_sensors mq_math_test.cpp -o mq_math_test.exe && mq_math_test.exe
-g++ -std=c++17 -O2 -Wall -Wextra -I ../components/mics_5524_gas_sensor mics_math_test.cpp -o mics_math_test.exe && mics_math_test.exe
-g++ -std=c++17 -O2 -Wall -Wextra -I ../components/tsdb tsdb_math_test.cpp -o tsdb_math_test.exe && tsdb_math_test.exe
+g++ -std=c++17 -O2 -Wall -Wextra -I . mq_math_test.cpp -o mq_math_test.exe && mq_math_test.exe
+g++ -std=c++17 -O2 -Wall -Wextra -I . mics_math_test.cpp -o mics_math_test.exe && mics_math_test.exe
+g++ -std=c++17 -O2 -Wall -Wextra -I . tsdb_math_test.cpp -o tsdb_math_test.exe && tsdb_math_test.exe
 ```
 
 Every number quoted in `docs/` is asserted there: change a curve, a coefficient,
@@ -88,7 +131,7 @@ pre-commit run -c esphome/.pre-commit-config.yaml --all-files
 
 # the same checks one by one, to narrow one down
 python esphome/script/run_ci_custom.py          # ESPHome's own checks (LF, namespace, imports, ...)
-cd esphome && yamllint -c .yamllint . && flake8 --config .flake8 components tests script
+cd esphome && yamllint -c .yamllint . && flake8 --config .flake8 tests script
 cd esphome && ruff check . && ruff format --check .
 ```
 
@@ -107,7 +150,7 @@ and `pcb/` out of its file list.
 ## Adding a gas or a curve
 
 The MQ component already covers MQ-2 ... MQ-309A and their gases: check
-[`../esphome/components/mq_gas_sensors/README.md`](../esphome/components/mq_gas_sensors/README.md)
+[`components/mq_gas_sensors.md`](components/mq_gas_sensors.md)
 for the `sensor_type` / `gas` / `curve` keys and the coefficient table before
 adding anything. A new constant has to be asserted in the host test and cited in
 `docs/`.

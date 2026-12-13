@@ -135,7 +135,7 @@ columns. The numbers below are asserted by
 
 | Columns | Bytes/record | Records/block | `max_file_size` | Records | File at capacity | History at 60 s | History at 5 min |
 |---|---|---|---|---|---|---|---|
-| 4 (shipped) | 12 | 84 | 384 KB | 32 064 | 392 432 B (383 KB) | 22.3 days | 111.3 days |
+| 4 (shipped) | 12 | 84 | 384 KB | 32 088 | 392 872 B (384 KB) | 22.3 days | 111.4 days |
 
 `capacity_for_bytes()` is deliberately a little more conservative than the
 engine's own `TSDB_CALC_MAX_RECORDS()` (which would allow 32 597 records): the
@@ -155,12 +155,12 @@ Other budgets, same four columns (measured by the same host test):
 
 | `max_file_size` | Records | File at capacity | History at 60 s |
 |---|---|---|---|
-| 128 KB | 10 614 | 130 856 B | 7.4 days |
-| 256 KB | 21 330 | 261 136 B | 14.8 days |
-| 384 KB (shipped) | 32 064 | 392 432 B | 22.3 days |
-| 768 KB | 64 262 | 786 328 B | 44.6 days |
+| 128 KB | 10 584 | 130 272 B | 7.4 days |
+| 256 KB | 21 336 | 261 576 B | 14.8 days |
+| 384 KB (shipped) | 32 088 | 392 872 B | 22.3 days |
+| 768 KB | 64 260 | 785 744 B | 44.6 days |
 
-A 1 MB budget is possible in principle (85 727 records) but needs a partition of
+A 1 MB budget is possible in principle (85 764 records) but needs a partition of
 at least ~1.1 MB - and that would leave the two OTA slots below 1.2 MB, i.e. the
 current firmware at more than 80 % of its slot. Not advisable without changing
 the flash size.
@@ -206,6 +206,15 @@ mount error, the format result and whether the partition held data at all - cost
 | Flash (image) | 1 009 743 B (64.2 %) | app slot 1 572 864 B | 562 121 B (36 %) |
 | IRAM | 82 963 B (63.3 %) | 131 072 B | 48 109 B |
 | DRAM (static) | 53 732 B (29.7 %) | 180 736 B | 127 004 B |
+
+A build on 2026-10-25 - components taken straight from their upstream revisions
+(`mq_gas_sensors` at PR #20896 head `320bab78`, `tsdb` at PR #20892 head
+`40b8d41`, `mics_5524` merged) -
+came out at **1 008 939 B of flash (64.1 %)** and **51 752 B of static DRAM
+(28.6 %)**: -804 B / -1 980 B against the table, i.e. the upstream components are
+slightly leaner than the retired local copies. That ESPHome summary does not
+print IRAM. The per-object table below is still the 2026-10-02 measurement the
+history of the numbers above describes.
 
 (The per-update `INFO` value line of the two gas components, `log_ppm:`, added
 +176 B of flash and +16 B of static DRAM to the build that came before it.)
@@ -387,7 +396,7 @@ grow by one per write interval until the ring buffer is full.
 
 ## See also
 
-* [`../esphome/components/tsdb/README.md`](../esphome/components/tsdb/README.md) -
+* [`components/tsdb.md`](components/tsdb.md) -
   every option of the component.
 * [`home_assistant_alerts.md`](home_assistant_alerts.md) - the live entities and
   the automations; the history is the backup for the window they miss.

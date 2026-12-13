@@ -26,7 +26,7 @@ that keeps that combination validated.
 |---|---|---|---|
 | `unknown` (warm-up, calibration pending/running, invalid reading) | no reading | blue, steady | silent |
 | below 4 000 ppm | ok | green, 2 s heartbeat | silent |
-| 4 000 - 9 999 ppm (10 - 25 % of the LEL) | early warning | amber, 400 ms on / 1 600 ms off | one short beep every 5 s |
+| 4 000 - 9 999 ppm (10 - 25 % of the LEL), **or** MQ-8 pin voltage >= 3.0 V | early warning | amber, 400 ms on / 1 600 ms off | one short beep every 5 s |
 | 10 000 ppm and above (25 % of the LEL, the MQ-8 ceiling) | danger | red, 250 ms on / 250 ms off | **silent** |
 
 The value is the published `H2 (MQ-8)` ppm - with the optional T/RH
@@ -35,8 +35,20 @@ compensation that is the corrected one, which is the best estimate (see
 
 The invalid case is checked *first*: a dead sensor shows blue, never the green of
 clean air (the same rule the component follows by publishing `unknown` instead of
-`0 ppm`). Recovering from a fault re-evaluates the band, so the LEDs come back on
-their own.
+`0 ppm`). A saturated pin wins over `unknown`. The level is re-evaluated on every
+value, so the LEDs follow each change at once.
+
+## The saturation backstop
+
+Through the 10k/20k divider the ADC stops near 3.1 V. With `R0` = 0.29 kΩ (and
+`RL` = 10 kΩ) 4 000 ppm is 3.32 V on the pin, so the computed ppm value stops at
+about 500 ppm and the ppm threshold alone would never fire. A pin voltage of
+`alarm_saturation_v` (3.0 V) or more therefore raises the pre-alarm regardless of
+the ppm value. At that `R0` this is about 390 ppm by the curve, so expect the
+pre-alarm much earlier than 4 000 ppm. With another `R0`, `RL` or divider the
+3.0 V point moves: see [`mq8_sensor_guide.md`](mq8_sensor_guide.md). **With a
+10k/10k divider** the pin never exceeds 2.5 V, so set `alarm_saturation_v` to
+`"2.25"` (the same 4.5 V at the sensor output).
 
 ## Why the buzzer stops at 10 000 ppm
 
@@ -72,8 +84,9 @@ a stray command (or the light toggled from Home Assistant) cannot leave the LEDs
 lying for long. There is deliberately **no mute switch**: nothing in Home
 Assistant can silence the local pre-alarm without editing `packages/alarm.yaml`.
 
-The level changes and the invalid state are logged to the console
-(`H2 pre-alarm band 4000 - 9999 ppm ...`), so `esphome logs config.yaml` shows
+Every level change is logged to the console
+(`[alarm] level 2 (390 ppm, saturated: YES)`; 0 = no reading, 1 = ok, 2 = early,
+3 = danger), so `esphome logs config.yaml` shows
 when the annunciator changed state.
 
 ## Wiring
@@ -137,6 +150,7 @@ Everything lives in `substitutions:` at the top of `packages/alarm.yaml`:
 | `alarm_led_channel_colors` | `GRB` | `GRB` for RGB, `GRBW` for an SK6812 RGBW |
 | `alarm_early_ppm` | `4000` | first annunciated band (10 % of the LEL): amber LEDs, beeps |
 | `alarm_danger_ppm` | `10000` | from here on the buzzer is silent (see above) |
+| `alarm_saturation_v` | `3.0` | MQ-8 pin voltage that also raises the pre-alarm |
 | `alarm_beep_interval` | `5s` | how often the pre-alarm beep repeats |
 | `alarm_led_refresh_interval` | `60s` | how often the LED state is re-asserted (self-heal of a stray command) |
 | `alarm_rtttl` | `two_short:d=4,o=5,b=100:16b7,16b7` | the melody (any RTTTL string); `b7` ~ 3.95 kHz sits on the disc's 4 kHz resonance |
@@ -154,7 +168,7 @@ deliberately and update [`h2_thresholds.md`](h2_thresholds.md) with it.
   light entity to see a colour; the `alarm_led_refresh_interval` self-heal (60 s)
   restores the real state.
 * `esphome logs config.yaml` (or the web log) prints a line on every band change,
-  e.g. `H2 pre-alarm band 4000 - 9999 ppm (10 to 25 percent of the LEL)`.
+  e.g. `[alarm] level 2 (4100 ppm, saturated: NO)`.
 * The states can be provoked without gas: temporarily set `alarm_early_ppm` below
   the clean-air reading (about 52 ppm) to see the amber/beep state, and
   `alarm_danger_ppm` below it to see the red/silent state - then put both back.
