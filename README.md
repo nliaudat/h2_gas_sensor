@@ -109,7 +109,8 @@ and paste-ready automations:
 
 The optional local pre-alarm (`packages/alarm.yaml`) adds an `alarm LEDs` light
 and an `alarm test` button: amber LEDs plus a beep every 5 s from 4 000 ppm
-(10 % of the LEL, the early-warning band) and red **without** the buzzer from
+(10 % of the LEL, the early-warning band), or earlier when the MQ-8 pin voltage
+reaches 3.0 V (ADC range limit), and red **without** the buzzer from
 10 000 ppm, where the MQ-8 sits at its ceiling and the reading may already be past
 50 % of the LEL.  It is a local indicator, not a certified detector - see
 [`docs/local_alarm.md`](docs/local_alarm.md).

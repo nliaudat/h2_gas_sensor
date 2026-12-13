@@ -54,7 +54,9 @@ AO ──[ 10k ]──┬──> GPIO34 (ADC1_CH6)
   `attenuation: 12db`). A declaration above the attenuation range is accepted and
   logged, not refused: the conversion flattens above it, which on a 5 V module
   through the 10k/20k divider is exactly where the alarm thresholds are (AO 4.98 V
-  -> 3.32 V on the pin at 4 000 ppm). To keep the band out of that region, fit
+  -> 3.32 V on the pin at 4 000 ppm, with `R0` = 0.29 kΩ and `RL` = 10 kΩ; the
+  ppm value then stops near 500 ppm, so `packages/alarm.yaml` also raises the
+  pre-alarm from a pin voltage of 3.0 V). To keep the band out of that region, fit
   9.1 k instead of the 20 k (5 V -> 2.37 V) - or read the node with an ADS1115 on
   the spare I2C (`gain: 4.096`), whose 125 uV step resolves the ~9 mV the band
   spans.
