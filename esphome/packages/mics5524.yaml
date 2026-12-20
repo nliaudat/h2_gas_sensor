@@ -104,7 +104,7 @@ sensor:
     # pair with a divider or a `pin:`) and set `voltage_multiplier: 1.0`.
     adc_input_max: 3.33
     vcc: 5.0  # module supply; the vendor model works on VCC - V_AO
-    conversion: dfrobot #datasheet
+    conversion: dfrobot  # `datasheet` is the other model
     # The hub is the fast one (~60 ms of ADC averaging per update with the
     # defaults below; the heater runs continuously, so slow polling saves
     # nothing).  One sample converts all five gases below.
@@ -114,11 +114,11 @@ sensor:
     # enable_pin:
     #   number: ${mics_enable_pin}
     #   inverted: true  # LOW enables the module
-    air_reference: 4.7870 ## no need calibration again
-    # calibration:
-      # delay: 1min  # after boot, in clean air
-      # sample_count: 10  # DFRobot averages 10 samples for the reference
-      # sample_interval: 20ms
+    air_reference: 4.7870  # measured on one sensor, no calibration at boot
+    # calibration:  # use instead of air_reference to calibrate at boot
+    #   delay: 3min  # after boot, in clean air
+    #   sample_count: 10  # DFRobot averages 10 samples for the reference
+    #   sample_interval: 20ms
     # Diagnostics (remove if not needed). The ratio is 1.0 in clean air and drops
     # as soon as a reducing gas arrives, it is the vendor model's raw quantity.
     # Declared inline: upstream owns them instead of pointing at sensors declared
