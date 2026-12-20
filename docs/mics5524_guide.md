@@ -93,11 +93,9 @@ module EN  -> GPIO (+ inverted: true)      (LOW = enabled on the Fermion and clo
 * ESP32 ADC readings are noisy: `sample_count: 4` (default) averages four conversions
   per update, `sample_count: 16` is worth trying if your values jitter. A 100 nF
   capacitor from the ADC pin to ground also helps.
-* The shipped package polls the H2 trace entry and its diagnostics every second
-  (`mics_update_interval`, `mics_diag_interval`) - the four extra gas views are the
-  same signal through other curves, so they carry their own key
-  (`mics_extra_gas_update_interval`) and can be slowed down (e.g. `30s`) without
-  touching the alarm entity.  Raise `sample_count:` if the raw value matters more than
+* The shipped package samples the sensor every 5 s (`mics_update_interval`); all
+  five gases come from that one sample. The diagnostics have their own key
+  (`mics_diag_interval`).  Raise `sample_count:` if the raw value matters more than
   the response time.
 
 ## Role in this project (H2 battery room)

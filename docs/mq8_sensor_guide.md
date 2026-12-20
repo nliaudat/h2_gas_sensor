@@ -95,11 +95,10 @@ RS = (VCC × RL) / V_AO − RL
 3. Optionally pin the value (`r0: 0.2899`) and drop the `calibration:` block.
    That is the more deterministic setup for a battery room, where the air is
    *not* clean when hydrogen is present.
-4. Re-calibrate every few months (MQ sensors drift): press the *MQ-8 recalibrate*
-   button in Home Assistant, call `id(mq8).request_calibration()` in clean air,
-   or flash a new `r0:`. A request is deferred until `warmup_time` has elapsed
-   and the state stays `unknown` while the calibration is pending or running, so
-   a press cannot capture an unstable RS.
+4. Re-calibrate every few months (MQ sensors drift). There is no runtime
+   recalibration: flash a new `r0:`, or set `persist: false` and reboot in clean
+   air. Nothing is published while a calibration is pending or running, so it
+   cannot capture an unstable RS.
 
 Sanity check of the calibration: in clean air the component must report
 RS/R0 ≈ 70 (the value of `ratio_in_clean_air`) and ≈ 50 ppm. If RS/R0 in clean

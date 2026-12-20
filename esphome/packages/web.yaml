@@ -28,7 +28,7 @@ web_server:
   port: 80
   version: 3
   local: true  # embed the UI in the firmware - renders without internet
-  log: false  # the 1 Hz gas entities do not need a log stream
+  log: false  # the live gas entities do not need a log stream
   ota: false  # no OTA through the open AP (the captive portal path stays open)
 
 captive_portal:

@@ -64,17 +64,16 @@ Wiring, in the package you include:
 | `alarm_beep_interval` / `alarm_rtttl` | `5s` / `two_short:...` | repeat interval and RTTTL melody of the pre-alarm beep |
 | `alarm_gain` | `50%` | RTTTL duty cycle of the pre-alarm piezo (~50 % is the loudest, 100 % is a static level and silent) |
 | `alarm_led_refresh_interval` | `60s` | how often the LED state is re-asserted (self-heal of a stray command) |
-| `mq8_update_interval` / `mq8_adc_update_interval` / `mq8_diag_interval` | `1s` / `1s` / `1s` | poll interval of the `H2 (MQ-8)` entity, of its raw `AO voltage` entity and the publish throttle of its RS / ratio / T-RH diagnostics |
+| `mq8_update_interval` / `mq8_adc_update_interval` / `mq8_diag_interval` | `5s` / `5s` / `5s` | poll interval of the `H2 (MQ-8)` entity, of its raw `AO voltage` entity and the publish throttle of its RS / ratio / T-RH diagnostics |
 | `mq8_trh_update_interval` | `60s` | poll interval of the two commented T/RH examples in `packages/mq8.yaml` |
-| `mics_update_interval` / `mics_adc_update_interval` / `mics_diag_interval` | `1s` / `1s` / `1s` | the same three keys for the MiCS-5524 chain |
-| `mics_extra_gas_update_interval` | `1s` | poll interval of the `CO` / `NH3` / `C2H5OH` / `CH4` views (the same analog signal) |
+| `mics_update_interval` / `mics_adc_update_interval` / `mics_diag_interval` | `5s` / `5s` / `5s` | the same three keys for the MiCS-5524 chain |
 | `dht22_update_interval` | `60s` | poll interval of the ambient T/RH sensor (≥ 2 s, the 1-wire protocol) |
 | `wifi_signal_update_interval` | `60s` | poll interval of the `WiFi Signal` diagnostic entity |
 
 Every update interval is a substitution at the top of its package, so a chain can
 be slowed down in one place (e.g. `mq8_diag_interval: 30s` in `config.yaml` when
 the Home Assistant recorder matters).  The shipped defaults keep the gas entities
-at 1 Hz - the MOX heaters run continuously - and only the ambient sensors at 60 s.
+at 5 s and the ambient sensors at 60 s.
 `never` is valid only on the two `*_adc_update_interval` keys: it switches the raw
 voltage entity off, while the ppm value keeps being measured (the gas entry samples
 the ADC itself).  The per-entity refresh table is in
@@ -158,22 +157,18 @@ esphome run config.yaml           # flash over USB, later over OTA
    the sensor publishes `unknown` instead of a misleading ppm value.
 2. **Clean air**: calibrate where there is no hydrogen - no alcohol, solvents or
    a recently used gas stove either - with ventilation running.
-3. **Calibration is automatic** on the first boot, after `calibration.delay`
-   (5 min MQ-8, 3 min MiCS) and never before `warmup_time` ends. The result is
-   stored in flash (`persist: true`) and reused after every reboot:
+3. **MQ-8 calibration is automatic** on the first boot, after `calibration.delay`
+   (5 min) and never before `warmup_time` ends. The result is stored in flash
+   (`persist: true`) and reused after every reboot. The MiCS-5524 package ships
+   with a pinned `air_reference:` measured on one sensor: for yours, replace that
+   line with a `calibration:` block (commented below it), or pin your own value.
    * MQ-8: `ratio_in_clean_air: 70` (RS/R0 in clean air), `sample_count: 50`;
    * MiCS-5524: the vendor clean-air reference (`x_air = VCC - V_AO`),
      `sample_count: 10`.
-4. **Force a re-calibration** with the `MQ-8 recalibrate` /
-   `MiCS-5524 recalibrate` button in Home Assistant, or with an `on_boot` action
-   in your own YAML:
-
-   ```yaml
-   esphome:
-     on_boot:
-       - delay: 5min
-       - lambda: id(mq8).request_calibration();   # or id(mics).request_calibration()
-   ```
+4. **Force a MiCS-5524 re-calibration** with the `MiCS-5524 recalibrate` button
+   in Home Assistant (while `air_reference:` is pinned, the result lasts until the
+   next reboot). The MQ-8 has no runtime recalibration: re-flash it with `r0:`
+   pinned or with `persist: false`.
 
    A request is deferred until `warmup_time` has elapsed and the value stays
    `unknown` while the calibration is pending or running - do not press the

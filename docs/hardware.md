@@ -97,10 +97,10 @@ way round compared with the numbering of the two nets. The packages ship with
 exactly those two pins (`mq8_pin: GPIO39`, `mics_pin: GPIO36`), so **a board built
 from this PCB needs no pin override**.
 
-What it does need is a calibration: `R0` and the MiCS air reference are stored in
-flash *per measurement chain* and belong to the pin that was measured - press the
-`MQ-8 recalibrate` / `MiCS-5524 recalibrate` buttons (see
-[`getting_started.md`](getting_started.md)) after any wiring change.
+What it does need is a calibration: `R0` and the MiCS air reference belong to the
+*measurement chain* of the pin that was measured. After any wiring change,
+re-flash the MQ-8 with a new `r0:` (or `persist: false`) and press the
+`MiCS-5524 recalibrate` button (see [`getting_started.md`](getting_started.md)).
 
 A **hand-wired** setup is a different story: the earlier revision of this board (and
 the guides written for it) put the MQ-8 on `ADC-1`/GPIO36 and the MiCS-5524 on

@@ -8,7 +8,7 @@
 #   `conversion: dfrobot` is the vendor model of the DFRobot_MICS library (MIT)
 #   that the Fermion module and its clones are sold for:
 #       x = VCC - V_AO,  ratio = x / x_air,  ppm = (threshold - ratio) / gain
-#   It needs a clean-air reference (captured below after the 3 minute warm-up) and
+#   It needs a clean-air reference (pinned below as `air_reference:`) and
 #   does *not* care about the board's load resistor or its exact divider, which is
 #   why it is the default for unlabeled modules. `conversion: datasheet` (RS/R0
 #   power law) is available as well, see docs/mics5524_conversion.md.
@@ -40,9 +40,10 @@
 #   `calibration.delay` (max of delay and warm-up) and every gas converts from
 #   it. Upstream exposes the runtime action `mics_5524.request_calibration` on
 #   the hub, so an automation or a button can re-calibrate without a re-flash
-#   (the commented block at the end of this file is that button).
+#   (the button at the end of this file).
 #   The calibrated value is logged ("air reference = ...") - it can also be
-#   pinned with `air_reference: <value>` instead of calibrating at boot.
+#   pinned with `air_reference: <value>` instead of calibrating at boot. This
+#   package pins it to the value of one sensor: change it for yours.
 #
 # Update intervals
 #   Declared once in `substitutions:` below, so the cadence of every entity of
@@ -53,7 +54,7 @@
 #   `mics_adc_update_interval` only the raw AO voltage entity (`never` switches
 #   that entity off, the ppm values are unaffected),
 #   `mics_diag_interval` the publish throttle of the inline ratio / scaled-voltage
-#   diagnostics.  1 Hz for the hub is deliberate: the heater runs continuously,
+#   diagnostics.  A short (5 s) interval for the hub is deliberate: the heater runs continuously,
 #   so slower polling saves nothing - slow down the rest instead when the Home
 #   Assistant recorder matters (../../docs/home_assistant_alerts.md).
 
@@ -73,9 +74,9 @@ substitutions:
   mics_ch4_max_ppm: "25000"  # CH4 vendor range 1000 - 25000 ppm
   # Update intervals - the cadence of every entity of this package (see the header
   # comment).  The component's own default is 30s.
-  mics_update_interval: 1s  # hub sample rate - paces all five gas sub-sensors
-  mics_adc_update_interval: 1s  # raw AO voltage entity; `never` = entity off, ppm unaffected
-  mics_diag_interval: 1s  # publish throttle of the inline ratio / AO (scaled) diagnostics
+  mics_update_interval: 5s  # hub sample rate - paces all five gas sub-sensors
+  mics_adc_update_interval: 5s  # raw AO voltage entity; `never` = entity off, ppm unaffected
+  mics_diag_interval: 5s  # publish throttle of the inline ratio / AO (scaled) diagnostics
 
 sensor:
   - platform: adc
@@ -103,8 +104,8 @@ sensor:
     # pair with a divider or a `pin:`) and set `voltage_multiplier: 1.0`.
     adc_input_max: 3.33
     vcc: 5.0  # module supply; the vendor model works on VCC - V_AO
-    conversion: dfrobot
-    # The hub is the fast one (~60 ms of ADC averaging per second with the
+    conversion: dfrobot  # `datasheet` is the other model
+    # The hub is the fast one (~60 ms of ADC averaging per update with the
     # defaults below; the heater runs continuously, so slow polling saves
     # nothing).  One sample converts all five gases below.
     update_interval: ${mics_update_interval}
@@ -113,10 +114,11 @@ sensor:
     # enable_pin:
     #   number: ${mics_enable_pin}
     #   inverted: true  # LOW enables the module
-    calibration:
-      delay: 3min  # after boot, in clean air
-      sample_count: 10  # DFRobot averages 10 samples for the reference
-      sample_interval: 20ms
+    air_reference: 4.7870  # measured on one sensor, no calibration at boot
+    # calibration:  # use instead of air_reference to calibrate at boot
+    #   delay: 3min  # after boot, in clean air
+    #   sample_count: 10  # DFRobot averages 10 samples for the reference
+    #   sample_interval: 20ms
     # Diagnostics (remove if not needed). The ratio is 1.0 in clean air and drops
     # as soon as a reducing gas arrives, it is the vendor model's raw quantity.
     # Declared inline: upstream owns them instead of pointing at sensors declared
@@ -158,16 +160,16 @@ sensor:
       # CH4 reports 0 below 1000 ppm - that is the vendor's own floor
 
 # Re-calibration without a re-flash: the hub exposes `request_calibration()` as
-# the action `mics_5524.request_calibration: <hub id>`, so uncommenting the block
-# below adds the button.  It samples the same clean-air reference the boot
+# the action `mics_5524.request_calibration: <hub id>`, which the button below
+# calls. With `air_reference:` pinned, its result lasts until the next reboot.  It samples the same clean-air reference the boot
 # calibration uses - keep the module in clean air while it runs.
 #
-# button:
-#   - platform: template
-#     name: "MiCS-5524 recalibrate"
-#     icon: mdi:refresh
-#     on_press:
-#       - mics_5524.request_calibration: mics_hub
+button:
+  - platform: template
+    name: "MiCS-5524 recalibrate"
+    icon: mdi:refresh
+    on_press:
+      - mics_5524.request_calibration: mics_hub
 #
 # Pinning `air_reference: <value>` on the hub skips the boot calibration
 # altogether.

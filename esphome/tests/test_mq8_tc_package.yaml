@@ -26,7 +26,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/esphome/esphome.git
-      ref: f493561faf8cef8700af37b821ba8f1675726a04
+      ref: d7aa0627f5e0f2d786bf68c1da7176be6fa8d3b4
     components: [mq_gas_sensors]
     refresh: never
 

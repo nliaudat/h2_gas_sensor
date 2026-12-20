@@ -10,7 +10,7 @@
 // column, the bytes per record, records per block, the capacity of a
 // `max_file_size` and the history that capacity buys at a given write interval.
 // The shipped configuration (packages/tsdb.yaml) has four columns, so the
-// "shipped" numbers below are the 4-column ones.
+// "shipped" numbers below are the 4-column ones with its 224KB budget.
 
 #include <cmath>
 #include <cstdio>
@@ -106,8 +106,14 @@ int main() {
       check_true(name, capacity <= optimistic);
     }
   }
+  check_close("shipped: capacity_for_bytes(224KB, 4)", capacity_for_bytes(224 * 1024, 4), 18648);
+  check_close("shipped: file at capacity is 228752 bytes", file_bytes_for(18648, 4), 228752);
+  check_close("shipped: 224KB in days at 60 s", history_seconds(capacity_for_bytes(224 * 1024, 4), 60) / 86400.0, 12.95,
+              1e-3);
+  check_close("shipped: 224KB in days at 300 s", history_seconds(capacity_for_bytes(224 * 1024, 4), 300) / 86400.0,
+              64.75, 1e-3);
   check_close("capacity_for_bytes(384KB, 4)", capacity_for_bytes(384 * 1024, 4), 32088);
-  check_close("shipped: file at capacity is 392872 bytes", file_bytes_for(32088, 4), 392872);
+  check_close("384KB: file at capacity is 392872 bytes", file_bytes_for(32088, 4), 392872);
   check_close("capacity_for_bytes(384KB, 4) in days at 60 s",
               history_seconds(capacity_for_bytes(384 * 1024, 4), 60) / 86400.0, 22.2833, 1e-3);
   check_close("capacity_for_bytes(384KB, 4) in days at 300 s",
