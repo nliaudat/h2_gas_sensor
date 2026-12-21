@@ -37,8 +37,17 @@ external_components:
   - source: github://pr#20896
     components: [mq_gas_sensors]
     refresh: always
-  - source: github://pr#20892
+  # - source:
+      # type: git
+      # url: https://github.com/nliaudat/esphome.git
+      # ref: 9fdf16d3e9de62ff335a8cffdd57d888b2aef482
+    # components: [tsdb]
+    # refresh: always
+  - source: github://pr#24631
     components: [tsdb]
+    refresh: always
+  - source: github://pr#23839 ## fix
+    components: [mics_5524]
     refresh: always
 
 # Enable logging

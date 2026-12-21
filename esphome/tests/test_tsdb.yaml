@@ -8,16 +8,9 @@
 # entities of the gas packages, they are just not logged to the database.)
 #
 # Negative cases that must keep failing with an explanatory message:
-#   * `scale_factor: 0` on a column        -> "scale_factor must not be 0 ..."
+#   * `scale_factor: 0` on a column        -> "scale_factor must not be 0"
 #   * a duplicate column `name:`           -> "duplicate column name(s): ..."
-#   * `max_file_size: 512KB` with the      -> "max_file_size + min_free_bytes = ...
-#     default `partition_size: 512KB`         do not fit into partition_size"
-#   * `require_time: true` without         -> "`require_time: true` needs a `time_id:`"
-#     `time_id:`
-#   * `partition_size: 500KB`              -> "partition_size must be a multiple of 4KB"
-#   * `memory: psram` without `psram:`     -> "Component psram is required ..."
-#
-# The full list of options is in ../../docs/components/tsdb.md.
+#   * `max_file_size: 2KB`                 -> "max_file_size must be at least 4KB"
 substitutions:
   name: tsdbtest
   friendly_name: "tsdb test"
@@ -34,7 +27,12 @@ logger:
   level: INFO
 
 external_components:
-  - source: github://pr#20892
+  # The follow-up of esphome/esphome#23988 (sensors, aggregates, actions, CSV
+  # dump), not yet a pull request: pinned to the tested commit of its branch.
+  - source:
+      type: git
+      url: https://github.com/nliaudat/esphome.git
+      ref: 9fdf16d3e9de62ff335a8cffdd57d888b2aef482
     components: [tsdb]
     refresh: always
 

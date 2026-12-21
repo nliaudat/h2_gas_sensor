@@ -1,16 +1,20 @@
 // VENDORED - do not edit. Copy of the component header the build compiles, so the
 // host test next to it asserts the same code that runs on the device.
-//   component: tsdb (github://pr#20892 head)
-//   revision:  40b8d412def3b607013bc61a6765554eada28444
+//   component: tsdb (nliaudat/esphome, branch tsdb-reporting)
+//   revision:  9fdf16d3e9de62ff335a8cffdd57d888b2aef482
 //   licence:   MIT (c) the ESPHome authors
 // Keep the code below byte-identical to that revision; only this banner is local.
 
 #pragma once
-// Core math of the tsdb logger: int16 encoding and esp_tsdb 2.4.3 file geometry, checked in tsdb.cpp.
+// Core math of the tsdb logger: int16 encoding and esp_tsdb 2.4.4 file geometry, checked in tsdb.cpp.
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+
+#include "esphome/core/helpers.h"
 
 namespace esphome::tsdb::tsdbmath {
 
@@ -33,6 +37,8 @@ enum MemoryMode : uint8_t {
 
 static constexpr uint32_t BLOCK_SIZE = 1024;
 static constexpr uint32_t BLOCK_HEADER_SIZE = 8;
+// sizeof(tsdb_block_t): the engine's in-memory block, checked in tsdb.cpp.
+static constexpr uint32_t BLOCK_IN_MEMORY_BYTES = 1376;
 static constexpr uint32_t HEADER_BYTES = 584;
 static constexpr uint32_t TIMESTAMP_BYTES = 4;
 static constexpr uint32_t COLUMN_BYTES = 2;
@@ -62,15 +68,47 @@ constexpr uint32_t stored_columns(const uint8_t *buffer, size_t length) {
 // Timestamps below this are a boot counter, not a clock.
 static constexpr uint32_t MIN_VALID_TIMESTAMP = 1000000000;
 
+// esp_tsdb's durable header slots (tsdb_internal.h): TSH1 is
+// {magic, seq, header_crc, header} and TSH2 {magic, seq, crc, legacy_seq, header
+// slices}; both carry a CRC-32 over the bytes that follow it. A torn write is
+// therefore only durable when the whole slot and its CRC agree.
+static constexpr uint32_t SIDECAR1_MAGIC = 0x54534831u;        // "TSH1"
+static constexpr uint32_t SIDECAR2_MAGIC = 0x54534832u;        // "TSH2"
+static constexpr uint32_t SIDECAR1_BYTES = 12 + HEADER_BYTES;  // 596
+static constexpr uint32_t SIDECAR2_BYTES = 88;                 // checked in tsdb.cpp
+static constexpr uint32_t SIDECAR_CRC_OFFSET = 8;
+static constexpr uint32_t SIDECAR_BODY_OFFSET = 12;
+
+// Little-endian uint32, the layout of a slot's magic, sequence and CRC fields.
+inline uint32_t read_u32_le(const uint8_t *data) {
+  return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
+         (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
+}
+
+// Sequence number of a complete, CRC-valid slot, or 0 when the bytes are not one.
+inline uint32_t sidecar_slot_seq(const uint8_t *buffer, size_t length) {
+  if (buffer == nullptr || length < SIDECAR_BODY_OFFSET)
+    return 0;
+  const uint32_t magic = read_u32_le(buffer);
+  const size_t expected = magic == SIDECAR1_MAGIC ? SIDECAR1_BYTES : magic == SIDECAR2_MAGIC ? SIDECAR2_BYTES : 0;
+  const uint32_t seq = read_u32_le(buffer + 4);
+  if (expected == 0 || length != expected || seq == 0)
+    return 0;
+  if (crc32(0, buffer + SIDECAR_BODY_OFFSET, length - SIDECAR_BODY_OFFSET) != read_u32_le(buffer + SIDECAR_CRC_OFFSET))
+    return 0;
+  return seq;
+}
+
+// Schema limits, mirrored from TSDB_MAX_BASE_PARAMS and TSDB_MAX_NAME_LENGTH in __init__.py.
+static constexpr uint32_t MAX_BASE_PARAMS = 16;
+static constexpr uint32_t MAX_NAME_LENGTH = 31;
+
 inline bool is_missing(float value) { return !std::isfinite(value); }
 constexpr bool is_valid_timestamp(uint32_t timestamp) { return timestamp >= MIN_VALID_TIMESTAMP; }
 constexpr uint32_t record_bytes(uint32_t columns) { return TIMESTAMP_BYTES + COLUMN_BYTES * columns; }
 
 constexpr uint32_t records_per_block(uint32_t columns) {
-  const uint32_t record = record_bytes(columns);
-  if (record == 0)
-    return 0;
-  return (BLOCK_SIZE - BLOCK_HEADER_SIZE) / record;
+  return (BLOCK_SIZE - BLOCK_HEADER_SIZE) / record_bytes(columns);
 }
 
 constexpr uint32_t max_records_for_bytes(uint64_t bytes, uint32_t columns) {
@@ -136,12 +174,38 @@ inline double decode(int16_t raw, double scale, double offset = 0.0) {
   return (static_cast<double>(raw) - offset) / scale;
 }
 
-// Aggregation decode (AVG/MIN/MAX stay in int16 domain).
-inline double decode_aggregate(int32_t raw, double scale, double offset = 0.0) {
-  if (raw == RAW_UNKNOWN || scale == 0.0)
-    return std::numeric_limits<double>::quiet_NaN();
-  return (static_cast<double>(raw) - offset) / scale;
-}
+// Average, minimum and maximum over decoded samples. Decoding before comparing keeps
+// the order right on a negative scale, and the unknown sentinel is not a sample.
+class Aggregate {
+ public:
+  void add_raw(int16_t raw, double scale, double offset = 0.0) {
+    if (raw == RAW_UNKNOWN)
+      return;
+    const double value = decode(raw, scale, offset);
+    if (this->count_ == 0) {
+      this->min_ = value;
+      this->max_ = value;
+    } else {
+      this->min_ = std::min(this->min_, value);
+      this->max_ = std::max(this->max_, value);
+    }
+    this->sum_ += value;
+    this->count_++;
+  }
+
+  uint32_t count() const { return this->count_; }
+  double average() const {
+    return this->count_ == 0 ? std::numeric_limits<double>::quiet_NaN() : this->sum_ / this->count_;
+  }
+  double min() const { return this->count_ == 0 ? std::numeric_limits<double>::quiet_NaN() : this->min_; }
+  double max() const { return this->count_ == 0 ? std::numeric_limits<double>::quiet_NaN() : this->max_; }
+
+ protected:
+  double sum_{0.0};
+  double min_{0.0};
+  double max_{0.0};
+  uint32_t count_{0};
+};
 
 // Start of a "newest rows" CSV window: rows intervals back from newest with margin.
 constexpr uint32_t dump_window_start(uint32_t newest, uint32_t oldest, uint32_t rows, uint32_t interval_seconds,

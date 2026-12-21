@@ -72,7 +72,7 @@
 #   a passive piezo is capacitive, so the tone peaks near 50 % and is effectively
 #   gone at 100 % (a static level - see the `rtttl:` block below).  The melody
 #   sits on the disc's 4 kHz resonance (b7 ~ 3.95 kHz) rather than the far
-#   off-resonance e6 of the stock `two_short`, which makes it noticeably louder.
+#   off-resonance e6 of the stock `two_short` melody, which makes it noticeably louder.
 #   There is deliberately no mute switch: nothing in Home Assistant can silence
 #   the local pre-alarm without editing this file.
 
@@ -86,7 +86,7 @@ substitutions:
   alarm_danger_ppm: "10000"  # 25 % LEL: MQ-8 ceiling - buzzer silent, LEDs red
   alarm_saturation_v: "3.0"  # ADC pin volts that also raise the pre-alarm (see the header)
   alarm_beep_interval: 5s  # repeat interval of the pre-alarm beep
-  alarm_rtttl: "two_short:d=4,o=5,b=100:16b7,16b7"  # the pre-alarm melody (b7 ~ 3.95 kHz, on the 4 kHz disc)
+  alarm_rtttl: "alarm:d=8,o=5,b=140:b7,p,b7,p,b7,p,b7"  # ~1.5 s: four b7 beeps (~3.95 kHz, on the 4 kHz disc)
   siren_rtttl: "siren:d=8,o=5,b=100:d,e,d,e,d,e,d,e"  # the siren melody
   alarm_gain: "50%"  # RTTTL duty cycle; ~50 % is the loudest for a passive piezo
   alarm_led_refresh_interval: 60s  # how often the LED state is re-asserted (self-heal)
@@ -247,6 +247,13 @@ button:
     icon: mdi:music-note
     entity_category: config
     on_press:
-      - rtttl.play:
-          id: ${name}_rtttl
-          rtttl: "${alarm_rtttl}"
+      # No sound in the danger state (level 3), not even as a test.
+      - if:
+          condition:
+            lambda: return id(${name}_alarm_level) != 3;
+          then:
+            - rtttl.play:
+                id: ${name}_rtttl
+                rtttl: "${alarm_rtttl}"
+          else:
+            - logger.log: "Alarm test ignored: H2 in the danger band, buzzer muted"
