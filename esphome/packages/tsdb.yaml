@@ -12,8 +12,7 @@
 #   The gas entities, their calibration, the alarm logic and the Home Assistant
 #   API are untouched: this package only reads the *last published value* of the
 #   sensors in `columns:` once per interval (a sensor that has never published
-#   leaves the column empty, and `on_missing: skip` drops that row instead of
-#   writing a wrong one - a gap is honest, a zero is not).
+#   is stored as missing, never as a zero: `on_missing: sentinel`).
 #   The diagnostics and the two 1 h averages are ordinary `platform: tsdb`
 #   entities (`tsdb_id: history`, declared in the `sensor:`/`text_sensor:` block
 #   at the end of this file), not keys of `tsdb:`. An entry left out is simply
@@ -112,6 +111,10 @@ tsdb:
   # until the first SNTP sync - the log says so once per boot, and the history of
   # a board that boots offline starts at that sync instead of at power-up.
   require_time: true
+  # A missing value is stored as such.  With the default (`skip`) an unknown
+  # `H2 trace` - warm-up, no calibration - would drop the whole row, MQ-8
+  # included.
+  on_missing: sentinel
   time_id: ${name}_time
   # Four columns: one record is `4 + 2 * columns` bytes, so leaving the two
   # ratios out of the file buys 12.9 days of history instead of 9.7 out of the
