@@ -34,6 +34,10 @@ substitutions:
 ### so re-copy it and re-run them when the head changes it. To pin a revision, use
 ### `type: git` + `ref:` with `refresh: never`.
 external_components:
+  # `rl:` with `conversion: dfrobot` (packages/mics5524.yaml) is not released yet.
+  - source: github://pr#23839
+    components: [mics_5524]
+    refresh: always
   - source: github://pr#20896
     components: [mq_gas_sensors]
     refresh: always
@@ -45,9 +49,6 @@ external_components:
     # refresh: always
   - source: github://pr#24631
     components: [tsdb]
-    refresh: always
-  - source: github://pr#23839 ## fix
-    components: [mics_5524]
     refresh: always
 
 # Enable logging
@@ -116,6 +117,9 @@ packages:
   alarm: !include packages/alarm.yaml
   # MiCS-5524 trace sensor (100 - 1000 ppm H2, optional hardware):
   mics5524: !include packages/mics5524.yaml
+  # The H2 trace value also raises the pre-alarm (300 ppm); needs alarm and
+  # mics5524 above.
+  alarm_mics: !include packages/alarm_mics.yaml
   dht22: !include packages/dht22.yaml
   # Persistent history of the readings on a LittleFS partition (tsdb component,
   # ../../docs/data_logging.md).  The first flash after adding this package must

@@ -18,5 +18,11 @@ logger:
 
 # mics_5524 is built into ESPHome (pull request #21024 is merged), so the
 # package needs no external_components: entry of its own.
+# `rl:` of the package needs this component until it is released.
+external_components:
+  - source: github://pr#23839
+    components: [mics_5524]
+    refresh: always
+
 packages:
   mics5524: !include ../packages/mics5524.yaml

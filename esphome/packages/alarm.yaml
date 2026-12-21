@@ -92,6 +92,12 @@ substitutions:
   alarm_led_refresh_interval: 60s  # how often the LED state is re-asserted (self-heal)
 
 globals:
+  # A second sensor may raise the pre-alarm (packages/alarm_mics.yaml); it stays
+  # false when nothing sets it.
+  - id: ${name}_alarm_trace_high
+    type: bool
+    restore_value: false
+    initial_value: "false"
   - id: ${name}_alarm_level
     type: int
     restore_value: false
@@ -196,7 +202,7 @@ script:
           int level = 1;
           if (ppm >= ${alarm_danger_ppm}) {
             level = 3;
-          } else if (saturated || ppm >= ${alarm_early_ppm}) {
+          } else if (saturated || id(${name}_alarm_trace_high) || ppm >= ${alarm_early_ppm}) {
             level = 2;
           } else if (std::isnan(ppm)) {
             level = 0;
