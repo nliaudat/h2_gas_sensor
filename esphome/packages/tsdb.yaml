@@ -20,12 +20,10 @@
 #   not created - there is no other place to remove it from.
 #
 # The partition (read this once)
-#   `partition_size: 512KB` adds a `littlefs` data partition to partitions.csv
-#   and takes the space out of the two OTA slots, so each of them shrinks from
-#   1.75MB to 1.5MB (the firmware, 1 009 743 bytes, is then at 64% of its slot).
-#   A partition table
-#   change only takes effect with a **full flash over USB** (`esphome run` with
-#   a cable): OTA cannot move partitions.  Everything else keeps working.
+#   `storage: internal_flash` adds a `littlefs` data partition of
+#   `history_partition_size` and `filesystem: littlefs` mounts it.  The space
+#   comes out of both OTA slots, and a partition table change only takes effect
+#   with a full flash over USB.
 #
 # Sizing
 #   4 columns = 4 + 4*2 = 12 bytes per record, 84 records per 1KB block.
@@ -72,11 +70,25 @@ substitutions:
   history_aggregate_interval: 5min  # how often the 1h averages below refresh
   history_dump_rows: 60  # records printed by the "history dump" button
 
+# The flash partition and its filesystem.  The partition label stays `littlefs`;
+# a partition table change needs a full flash over USB.
+storage:
+  - platform: internal_flash
+    id: history_flash
+    partition: littlefs
+    size: ${history_partition_size}
+
+filesystem:
+  - platform: littlefs
+    id: history_fs
+    storage_id: history_flash
+    vfs_path: /history  # the engine reads and writes through the C library
+    format_if_mount_failed: true
+
 tsdb:
   id: history
+  filesystem_id: history_fs
   file: history.tsdb
-  partition: littlefs
-  partition_size: ${history_partition_size}
   max_file_size: ${history_max_file_size}
   # A column change is a schema change: esp_tsdb refuses a file whose stored
   # column count differs from `columns:` (it would mislabel every value in it),

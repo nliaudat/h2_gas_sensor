@@ -1,5 +1,12 @@
 # tsdb
 
+> The project builds the `tsdb-reporting` branch of
+> [nliaudat/esphome](https://github.com/nliaudat/esphome/tree/tsdb-reporting),
+> the follow-up of [esphome/esphome#23988](https://github.com/esphome/esphome/pull/23988).
+> The partition and mount are no longer options of `tsdb`: they come from
+> ESPHome's `storage` and `filesystem` components. The setup log messages quoted
+> further down are from the previous build and may differ.
+
 ESPHome hub that keeps a **persistent history** of the board's own readings in a
 time-series database on a LittleFS partition, so an event that happens while Home
 Assistant (or the whole network) is unreachable is still there afterwards.
@@ -29,8 +36,22 @@ sensor.
 ## Minimal configuration
 
 ```yaml
+storage:
+  - platform: internal_flash
+    id: history_flash
+    partition: littlefs
+    size: 512KB
+
+filesystem:
+  - platform: littlefs
+    id: history_fs
+    storage_id: history_flash
+    vfs_path: /history
+    format_if_mount_failed: true
+
 tsdb:
   id: history
+  filesystem_id: history_fs
   time_id: my_time            # required while `require_time: true` (the default)
   columns:
     - sensor: mq8
@@ -38,7 +59,7 @@ tsdb:
 ```
 
 That is a 512 KB partition (both OTA slots shrink by 256 KB),
-`/littlefs/history.tsdb`, one row every 60 s and a `tsdb_sync_h()` after every
+`/history/history.tsdb`, one row every 60 s and a `tsdb_sync_h()` after every
 write. The complete, ready-to-use version is
 [`packages/tsdb.yaml`](../../esphome/packages/tsdb.yaml).
 
@@ -65,11 +86,8 @@ Reading a column back is `value = (raw - offset) / scale_factor`; the CSV dump o
 
 | Key | Default | Description |
 |---|---|---|
-| `file` | `history.tsdb` | Database file name inside `mount_point`. The engine adds `.h0`/`.h1` sidecars next to it (its header slots - see below). |
-| `mount_point` | `/littlefs` | VFS path the partition is mounted on. |
-| `partition` | `littlefs` | Partition label; the component registers it with ESPHome (`esp32.add_partition()`), so it appears in `partitions.csv`. |
-| `partition_size` | `512KB` | Size of that partition, 4 KB aligned. It is taken out of the two OTA slots (each shrinks by half of it). See the sizing table below. |
-| `format_on_first_boot` | `true` | Format the partition when it is *blank* (never formatted). Blank means **every byte is `0xFF`** - the whole partition is scanned before formatting, because a partition that holds data but does not mount (or whose head happens to be erased) must **not** be reformatted: that would throw the history away. |
+| `file` | `history.tsdb` | Database file name on the filesystem. The engine adds `.h0`/`.h1` sidecars next to it (its header slots - see below). |
+| `filesystem_id` | required | The `filesystem:` entry holding the database. It needs a `vfs_path`. |
 | `recreate_on_schema_change` | `false` | Delete a database the engine refuses to open **when the file's own header proves it was written with another column count** (see [Columns](#columns)) and start an empty one. An open failure with an unreadable or matching stored schema - heap, filesystem or flash trouble - keeps the file: only a proven schema change may throw history away. The old rows are lost; that is the point: without the option the component stays failed. Set to `true` where a column change should be deliverable by OTA alone. |
 | `max_file_size` | `384KB` | Data budget of the database file. The capacity (`max_records`) is derived from it; the file never grows beyond it (ring buffer). |
 | `index_stride` | `380` | Records between two entries of the sparse time index (esp_tsdb default). Smaller = faster lookups, more index bytes. |
@@ -137,7 +155,7 @@ Reading a column back is `value = (raw - offset) / scale_factor`; the CSV dump o
 
 ## Partition sizing
 
-`partition_size` is split between the two OTA slots by ESPHome
+The `size:` of the `internal_flash` partition (`partition_size` in the table) is split between the two OTA slots by ESPHome
 (`esp32.add_partition()`); the *capacity* of the database comes from
 `max_file_size`, so pick a partition that comfortably holds it plus
 `min_free_bytes`:
@@ -245,7 +263,7 @@ produced, and the format state says whether anything was tried at all:
 
 ## Credits and licence
 
-* [zakery292/esp_tsdb](https://github.com/zakery292/esp_tsdb) 2.4.3 - the
+* [zakery292/esp_tsdb](https://github.com/zakery292/esp_tsdb) 2.4.4 - the
   time-series engine (columnar blocks, sparse index, ring buffer, aggregations,
   sidecar header). MIT.
 * [joltwallet/esp_littlefs](https://github.com/joltwallet/esp_littlefs) 1.22.3 -

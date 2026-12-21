@@ -61,7 +61,7 @@ Wiring, in the package you include:
 | `alarm_buzzer_pin` / `alarm_led_pin` | `GPIO33` / `GPIO19` | local pre-alarm (`packages/alarm.yaml`): piezo output and SK6812 data line |
 | `alarm_led_count` / `alarm_led_chipset` / `alarm_led_channel_colors` | `2` / `SK6812` / `GRB` | strip geometry and colour order (`GRBW` for RGBW LEDs) |
 | `alarm_early_ppm` / `alarm_danger_ppm` | `4000` / `10000` | amber LEDs + beeps from 10 % of the LEL, buzzer silent from 25 % - see [`local_alarm.md`](local_alarm.md) |
-| `alarm_beep_interval` / `alarm_rtttl` | `5s` / `two_short:...` | repeat interval and RTTTL melody of the pre-alarm beep |
+| `alarm_beep_interval` / `alarm_rtttl` | `5s` / `alarm:...` | repeat interval and RTTTL melody of the pre-alarm beep |
 | `alarm_gain` | `50%` | RTTTL duty cycle of the pre-alarm piezo (~50 % is the loudest, 100 % is a static level and silent) |
 | `alarm_led_refresh_interval` | `60s` | how often the LED state is re-asserted (self-heal of a stray command) |
 | `mq8_update_interval` / `mq8_adc_update_interval` / `mq8_diag_interval` | `5s` / `5s` / `5s` | poll interval of the `H2 (MQ-8)` entity, of its raw `AO voltage` entity and the publish throttle of its RS / ratio / T-RH diagnostics |
@@ -159,15 +159,14 @@ esphome run config.yaml           # flash over USB, later over OTA
    a recently used gas stove either - with ventilation running.
 3. **MQ-8 calibration is automatic** on the first boot, after `calibration.delay`
    (5 min) and never before `warmup_time` ends. The result is stored in flash
-   (`persist: true`) and reused after every reboot. The MiCS-5524 package ships
-   with a pinned `air_reference:` measured on one sensor: for yours, replace that
-   line with a `calibration:` block (commented below it), or pin your own value.
+   (`persist: true`) and reused after every reboot. The MiCS-5524 package also
+   calibrates at boot, after its 3 min warm-up, and retries every 10 s while the
+   sensor gives no usable reading.
    * MQ-8: `ratio_in_clean_air: 70` (RS/R0 in clean air), `sample_count: 50`;
    * MiCS-5524: the vendor clean-air reference (`x_air = VCC - V_AO`),
      `sample_count: 10`.
 4. **Force a MiCS-5524 re-calibration** with the `MiCS-5524 recalibrate` button
-   in Home Assistant (while `air_reference:` is pinned, the result lasts until the
-   next reboot). The MQ-8 has no runtime recalibration: re-flash it with `r0:`
+   in Home Assistant. The MQ-8 has no runtime recalibration: re-flash it with `r0:`
    pinned or with `persist: false`.
 
    A request is deferred until `warmup_time` has elapsed and the value stays

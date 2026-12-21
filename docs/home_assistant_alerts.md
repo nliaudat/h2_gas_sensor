@@ -25,6 +25,9 @@ reasoning is in [`h2_thresholds.md`](h2_thresholds.md), the sensors themselves i
 | `MiCS-5524 AO (scaled)` | V | diagnostic | `packages/mics5524.yaml` |
 | `MiCS-5524 ratio` | - | diagnostic | `packages/mics5524.yaml` |
 | `MQ-8 logs` | text | diagnostic | `packages/mq8.yaml` |
+| `MiCS-5524 logs` | text | diagnostic | `packages/mics5524.yaml` |
+| `MiCS-5524 skip warm-up (dev)` | - | switch (config): ends the 3 min warm-up at once and skips it at later boots, bench use only | `packages/mics5524.yaml` |
+| `MiCS-5524 fast mode` | - | switch (config): 4 readings per second, published as a 1 s mean for a response test, off after boot | `packages/mics5524.yaml` |
 | `MiCS-5524 recalibrate` | - | button | `packages/mics5524.yaml` |
 | `WiFi Signal` | dBm | diagnostic | `packages/sensors_others.yaml` |
 | `restart` | - | switch | `packages/switch.yaml` |
@@ -42,10 +45,11 @@ the measurement chain can be read from Home Assistant without touching
 `logger.logs`.  The per-update line is mirrored at most every 30 s (the console
 keeps every line), calibration messages and warnings immediately; each state
 replaces the previous one.
+`MiCS-5524 logs` carries only the boot, warm-up and calibration messages and
+the warnings, taken from the logger; the per-update lines stay in the console.
 
 The `MiCS-5524 recalibrate` button starts a clean-air calibration (`mics_5524.request_calibration`).
-**Only press it in clean air**. While the package pins `air_reference:`, the
-measured value is used until the next reboot.  A request is deferred until `warmup_time` has elapsed and the
+**Only press it in clean air**. The measured reference is kept in flash.  A request is deferred until `warmup_time` has elapsed and the
 value stays `unknown` while the calibration is pending or running.
 
 The local pre-alarm (`packages/alarm.yaml`, optional hardware) adds a `light`
@@ -203,8 +207,7 @@ on the MQ-8).
   the MiCS-5524 lines stay in the console.
 * **Re-calibration** - the `MiCS-5524 recalibrate` button starts a clean-air calibration
   from Home Assistant and refreshes all five gas sub-sensors, which share one
-  physical sensor. Press it *only* in clean air; while `air_reference:` is pinned, the result
-  lasts until the next reboot.
+  physical sensor. Press it *only* in clean air; the reference is stored in flash.
   The MQ-8 has no runtime recalibration: re-flash it with `r0:` pinned or with
   `persist: false`.
 * **Firmware updates** - `esphome run config.yaml` over OTA, then press `EN` once

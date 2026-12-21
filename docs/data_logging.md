@@ -61,7 +61,8 @@ each) and its own `.h0`/`.h1` header sidecars next to it in the same directory -
 
 ## Where it lives (and why the first flash needs a cable)
 
-`partition_size: 512KB` adds one partition to the partition table:
+`storage: internal_flash` with `size: 512KB` (`history_partition_size`) adds one
+partition to the partition table, and `filesystem: littlefs` mounts it:
 
 ```
 # ESPHome generates this automatically (esp32.add_partition)
@@ -70,7 +71,7 @@ phy_init, data, phy, , 0x1000,
 app0, app, ota_0, , 0x180000,   # was 0x1C0000
 app1, app, ota_1, , 0x180000,   # was 0x1C0000
 nvs, data, nvs, , 0x70000,
-littlefs, data, littlefs, , 0x80000,   # the history
+littlefs, data, undefined, , 0x80000,  # the history
 ```
 
 The 512 KB is split between the two OTA slots, so each of them shrinks from
@@ -79,6 +80,9 @@ at 64 % of its slot, which still leaves 562 121 bytes (about 548 KB) of headroom
 for future releases. A
 partition table change cannot be delivered by OTA: **flash once over USB**
 (`esphome run config.yaml`) after enabling the package, then OTA works as before.
+
+The next paragraphs, the log lines and `tools/tsdb_partition_fix.py` were
+written for the previous build and have not been re-checked against this one.
 
 That first USB flash ships the bootloader, the partition table, `otadata`,
 `phy_init` and the app as a *single* merged `firmware.bin` written at offset

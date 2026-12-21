@@ -72,9 +72,6 @@ int main() {
   check_close("decode(encode(21.43, scale 10), scale 10) = 21.4", decode(encode(21.43, 10.0), 10.0), 21.4);
   check_nan("decode(RAW_UNKNOWN) is NaN", decode(RAW_UNKNOWN, 1.0));
   check_nan("decode(1, scale 0) is NaN", decode(1, 0.0));
-  check_close("decode_aggregate(4821, scale 1)", decode_aggregate(4821, 1.0), 4821.0);
-  check_close("decode_aggregate(7000, scale 100)", decode_aggregate(7000, 100.0), 70.0);
-  check_nan("decode_aggregate(RAW_UNKNOWN) is NaN", decode_aggregate(RAW_UNKNOWN, 1.0));
 
   std::printf("\n== file geometry (esp_tsdb 2.4.3) ==\n");
   check_close("record_bytes(4 columns) = 4 + 4*2 (shipped)", record_bytes(4), 12);

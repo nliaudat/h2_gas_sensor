@@ -26,7 +26,7 @@ that keeps that combination validated.
 |---|---|---|---|
 | `unknown` (warm-up, calibration pending/running, invalid reading) | no reading | blue, steady | silent |
 | below 4 000 ppm | ok | green, 2 s heartbeat | silent |
-| 4 000 - 9 999 ppm (10 - 25 % of the LEL), **or** MQ-8 pin voltage >= 3.0 V | early warning | amber, 400 ms on / 1 600 ms off | one short beep every 5 s |
+| 4 000 - 9 999 ppm (10 - 25 % of the LEL), **or** MQ-8 pin voltage >= 3.0 V | early warning | amber, 400 ms on / 1 600 ms off | four beeps (~1.5 s) every 5 s |
 | 10 000 ppm and above (25 % of the LEL, the MQ-8 ceiling) | danger | red, 250 ms on / 250 ms off | **silent** |
 
 The value is the published `H2 (MQ-8)` ppm - with the optional T/RH
@@ -77,7 +77,7 @@ Ex-rated.
 | Entity (suffix of `friendly_name`) | Kind | Notes |
 |---|---|---|
 | `alarm LEDs` | light (diagnostic) | one entity for the 2-LED strip; its *effect* is the current level (`ok`, `pre-alarm`, `danger`, `no-reading`), so Home Assistant shows the state too |
-| `alarm test` | button (config) | plays the pre-alarm melody so the buzzer can be checked without hydrogen |
+| `alarm test` | button (config) | plays the pre-alarm melody so the buzzer can be checked without hydrogen; ignored in the danger state |
 
 The device re-applies the LED state every `alarm_led_refresh_interval` (60 s), so
 a stray command (or the light toggled from Home Assistant) cannot leave the LEDs
@@ -111,8 +111,9 @@ GPIO33 -------------+--------|>|----- GND        passive piezo, no series part n
 * The PCB in [`../pcb/`](../pcb/) drives the piezo through a transistor (Q2 SS8050
   + 1 kΩ base resistor) instead of directly from the pin, and it does not fit the
   data-line series resistor or the 10 kΩ pull-down of the LED wiring above - the
-  melody and the pin are unchanged, but the disc is louder (it sees ~5 V); the
-  50 % duty above still holds, so `alarm_gain` needs no more than a nudge.  See
+  melody and the pin are unchanged and the 50 % duty above still holds. It also
+  has **no resistor across the piezo**: solder 1 kΩ (470 Ω - 2.2 kΩ) over the two
+  buzzer pins, or the disc is barely audible. See
   [`hardware.md`](hardware.md).
 
 LEDs (2 x SK6812, `alarm_led_pin` = GPIO19):
@@ -153,7 +154,7 @@ Everything lives in `substitutions:` at the top of `packages/alarm.yaml`:
 | `alarm_saturation_v` | `3.0` | MQ-8 pin voltage that also raises the pre-alarm |
 | `alarm_beep_interval` | `5s` | how often the pre-alarm beep repeats |
 | `alarm_led_refresh_interval` | `60s` | how often the LED state is re-asserted (self-heal of a stray command) |
-| `alarm_rtttl` | `two_short:d=4,o=5,b=100:16b7,16b7` | the melody (any RTTTL string); `b7` ~ 3.95 kHz sits on the disc's 4 kHz resonance |
+| `alarm_rtttl` | `alarm:d=8,o=5,b=140:b7,p,b7,p,b7,p,b7` | the melody (any RTTTL string); `b7` ~ 3.95 kHz sits on the disc's 4 kHz resonance |
 | `alarm_gain` | `50%` | RTTTL duty cycle of the piezo: ~50 % is the loudest, 100 % is a static level (silent) |
 
 The colours and blink patterns of the four states are the `effects:` list of the

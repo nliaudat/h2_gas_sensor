@@ -34,9 +34,9 @@ keep asserting what the vendored `mq_math.h` was copied from.
 | Component | Source | Revision this tree was verified against |
 |---|---|---|
 | `mq_gas_sensors` | `github://pr#20896` (fixtures pin the revision) | `d7aa0627f5e0f2d786bf68c1da7176be6fa8d3b4` |
-| `tsdb` | `github://pr#20892` | `762f826539b6bd0bfe393ea7db0645303cde6afd` |
-| `mics_5524` | merged into ESPHome (PR #21024) | ESPHome `2026.12.0-dev` as installed |
-| `wifi` `ap_mode:` | merged into ESPHome (PR #20077) | ESPHome `2026.12.0-dev` as installed |
+| `tsdb` | `nliaudat/esphome`, branch `tsdb-reporting` (pinned by `ref:`) | `9fdf16d3e9de62ff335a8cffdd57d888b2aef482` |
+| `mics_5524` | merged into ESPHome (PR #21024) | ESPHome `2027.1.0-dev` as installed |
+| `wifi` `ap_mode:` | merged into ESPHome (PR #20077) | ESPHome `2027.1.0-dev` as installed |
 
 The math of each component is compiled from a **vendored copy** of its header
 next to the host test (`esphome/tests/{mq,mics,tsdb}_math.h`, each with the

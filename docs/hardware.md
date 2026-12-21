@@ -159,9 +159,10 @@ sensor A0 ──[ R3 / R5 = 10 kΩ ]──┬── ADC-n ──> left socket (S
   the MQ-8 and the MQ-9 module share the 4-pin interface and the outline, so
   either one fits the header.
 * The MiCS header is `5V` / `GND` / `A0` / `En`. `En` is only broken out: the
-  schematic does not route it to a GPIO, so leave `mics_enable_pin` commented
-  until your module really needs an enable level (most breakouts are enabled by
-  pulling it LOW, hence `inverted: true` in the example).
+  schematic does not route it to a GPIO. **Link `En` to `GND`** with a wire or a
+  solder bridge: the common modules are active low (`En` high switches the
+  sensor heater off), so this keeps the sensor on. Leave `mics_enable_pin`
+  commented.
 
 ## Power
 
@@ -193,8 +194,10 @@ GPIO33 ──[ R7 = 1 kΩ ]──┬── B   Q2 SS8050
 
 * The board buffers the piezo with a **transistor** (Q2 + R7), while
   [`local_alarm.md`](local_alarm.md) describes driving the disc straight from the
-  pin. For RTTTL (`alarm_buzzer_pin: GPIO33`) that makes no difference except that
-  the drive is inverted and the disc now sees ~5 V instead of 3.3 V - i.e. louder.
+  pin. For RTTTL (`alarm_buzzer_pin: GPIO33`) the drive is inverted and the disc
+  sees ~5 V. **The board has no resistor across the piezo**: the transistor
+  charges the disc but nothing discharges it, so it is barely audible. Solder
+  1 kΩ (470 Ω - 2.2 kΩ) over the two buzzer pins.
   `alarm_gain` in [`../esphome/packages/alarm.yaml`](../esphome/packages/alarm.yaml)
   is the `ledc` duty cycle, not an amplitude: a passive piezo is loudest near
   50 % duty and silent at 100 %, so *lowering* it makes the tone louder.  The

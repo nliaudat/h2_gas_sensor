@@ -8,16 +8,17 @@
 #   `conversion: dfrobot` is the vendor model of the DFRobot_MICS library (MIT)
 #   that the Fermion module and its clones are sold for:
 #       x = VCC - V_AO,  ratio = x / x_air,  ppm = (threshold - ratio) / gain
-#   It needs a clean-air reference (pinned below as `air_reference:`) and
+#   It needs a clean-air reference (calibrated at boot, see `calibration:`) and
 #   does *not* care about the board's load resistor or its exact divider, which is
 #   why it is the default for unlabeled modules. `conversion: datasheet` (RS/R0
 #   power law) is available as well, see docs/mics5524_conversion.md.
 #
 # Wiring
 #   VCC -> 5 V, GND -> GND, A0 -> ADC pin through a voltage divider (the module
-#   output can reach 5 V, the ESP32 ADC stops at ~3.1 V), EN -> GPIO4.
-#   Most clones are *enabled* by pulling EN low, hence `inverted: true` below;
-#   delete `enable_pin` if your board has no EN pad or it is already pulled up.
+#   output can reach 5 V, the ESP32 ADC stops at ~3.1 V).
+#   EN: active low on the common modules (high switches the heater off).  The
+#   PCB in pcb/ routes no GPIO to it, so link EN to GND there.  On a hand-wired
+#   board it can go to a GPIO instead: enable `enable_pin` with `inverted: true`.
 #
 # Accuracy (read this before trusting a value)
 #   The MiCS-5524 has a single output for several reducing gases (CO, H2, C2H5OH,
@@ -37,13 +38,12 @@
 #
 # Calibration
 #   The first boot calibrates the single clean-air reference after
-#   `calibration.delay` (max of delay and warm-up) and every gas converts from
+#   `calibration.delay` (max of delay and `warmup_time`) and every gas converts from
 #   it. Upstream exposes the runtime action `mics_5524.request_calibration` on
 #   the hub, so an automation or a button can re-calibrate without a re-flash
 #   (the button at the end of this file).
 #   The calibrated value is logged ("air reference = ...") - it can also be
-#   pinned with `air_reference: <value>` instead of calibrating at boot. This
-#   package pins it to the value of one sensor: change it for yours.
+#   pinned with `air_reference: <value>` instead of calibrating at boot.
 #
 # Update intervals
 #   Declared once in `substitutions:` below, so the cadence of every entity of
@@ -76,7 +76,8 @@ substitutions:
   # comment).  The component's own default is 30s.
   mics_update_interval: 5s  # hub sample rate - paces all five gas sub-sensors
   mics_adc_update_interval: 5s  # raw AO voltage entity; `never` = entity off, ppm unaffected
-  mics_diag_interval: 5s  # publish throttle of the inline ratio / AO (scaled) diagnostics
+  mics_diag_interval: 1s  # published values are the mean over this period
+  mics_fast_interval: 250ms  # 4 readings per second: hub and AO voltage while the "fast mode" switch is on
 
 sensor:
   - platform: adc
@@ -88,6 +89,8 @@ sensor:
     # this interval does not limit the ppm refresh rate - it only paces this
     # entity (`never` switches the entity off without touching the ppm values).
     update_interval: ${mics_adc_update_interval}
+    filters:
+      - throttle_average: ${mics_diag_interval}  # mean of the fast-mode readings
     accuracy_decimals: 3
     entity_category: diagnostic
 
@@ -116,7 +119,9 @@ sensor:
     #   inverted: true  # LOW enables the module
     air_reference: 4.7870  # measured on one sensor, no calibration at boot
     # calibration:  # use instead of air_reference to calibrate at boot
-    #   delay: 3min  # after boot, in clean air
+    #   # Also the retry wait, during which the recalibrate button is ignored. At
+    #   # boot the calibration still waits for `warmup_time`.
+    #   delay: 10s
     #   sample_count: 10  # DFRobot averages 10 samples for the reference
     #   sample_interval: 20ms
     # Diagnostics (remove if not needed). The ratio is 1.0 in clean air and drops
@@ -126,11 +131,11 @@ sensor:
     ratio_sensor:
       name: "MiCS-5524 ratio"
       filters:
-        - throttle: ${mics_diag_interval}  # diagnostic: slow this one down, not the hub
+        - throttle_average: ${mics_diag_interval}
     voltage_sensor:
       name: "MiCS-5524 AO (scaled)"
       filters:
-        - throttle: ${mics_diag_interval}  # diagnostic: slow this one down, not the hub
+        - throttle_average: ${mics_diag_interval}
     # The gases of the vendor table. They convert the SAME reading through their
     # own curve, so they are five *views* of one mixture, not five independent
     # measurements - the sensor cannot tell which gas is present (see the
@@ -141,28 +146,38 @@ sensor:
       id: mics
       name: "H2 trace (MiCS-5524)"
       max_ppm: ${mics_max_ppm}
+      filters:
+        - throttle_average: ${mics_diag_interval}
     carbon_monoxide:
       id: mics_co
       name: "CO (MiCS-5524)"
       max_ppm: ${mics_co_max_ppm}
+      filters:
+        - throttle_average: ${mics_diag_interval}
     ammonia:
       id: mics_nh3
       name: "NH3 (MiCS-5524)"
       max_ppm: ${mics_nh3_max_ppm}
+      filters:
+        - throttle_average: ${mics_diag_interval}
     ethanol:
       id: mics_ethanol
       name: "C2H5OH (MiCS-5524)"
       max_ppm: ${mics_ethanol_max_ppm}
+      filters:
+        - throttle_average: ${mics_diag_interval}
+    # CH4 reports 0 below 1000 ppm - that is the vendor's own floor
     methane:
       id: mics_ch4
       name: "CH4 (MiCS-5524)"
       max_ppm: ${mics_ch4_max_ppm}
-      # CH4 reports 0 below 1000 ppm - that is the vendor's own floor
+      filters:
+        - throttle_average: ${mics_diag_interval}
 
 # Re-calibration without a re-flash: the hub exposes `request_calibration()` as
 # the action `mics_5524.request_calibration: <hub id>`, which the button below
-# calls. With `air_reference:` pinned, its result lasts until the next reboot.  It samples the same clean-air reference the boot
-# calibration uses - keep the module in clean air while it runs.
+# calls. It samples the same clean-air reference the boot calibration uses -
+# keep the module in clean air while it runs.
 #
 button:
   - platform: template
@@ -185,3 +200,137 @@ button:
 #             sensor.in_range: { above: 300 }
 #           then:
 #             - logger.log: "H2 trace warning"
+
+# Text mirror of the component's log, the counterpart of `MQ-8 logs`: boot,
+# warm-up and calibration messages and warnings, readable from Home Assistant.
+# `mics_5524` has no `log_sensor:` of its own, so the lines are taken from the
+# logger by their tag.  The state is the last message; the per-update DEBUG
+# lines are not mirrored.
+text_sensor:
+  - platform: template
+    id: ${name}_mics_log
+    name: "MiCS-5524 logs"
+    icon: mdi:text-box-multiple-outline
+    entity_category: diagnostic
+    update_interval: never
+
+logger:
+  on_message:
+    - level: INFO
+      then:
+        - lambda: |-
+            if (strcmp(tag, "mics_5524") != 0)
+              return;
+            // Drop the "[I][mics_5524:053]: " header and the colour codes.
+            std::string text = message;
+            const size_t header = text.find("]: ");
+            if (header != std::string::npos)
+              text.erase(0, header + 3);
+            const size_t colour = text.find('\033');
+            if (colour != std::string::npos)
+              text.erase(colour);
+            if (text.size() > 255)  // the longest state Home Assistant accepts
+              text.resize(255);
+            id(${name}_mics_log).publish_state(text);
+
+# Fast readings on demand, e.g. to watch the response to a sanitiser or alcohol
+# swab.  Off after every boot.  The gas values (the hub) only change speed after
+# the 3 minute warm-up: resuming it earlier would publish unsettled readings.
+# `MiCS-5524 AO voltage` is fast at once.
+switch:
+  # Development only: skip the 3 minute warm-up, so a bench test does not wait
+  # after every flash.  Turning it on ends a running warm-up at once, and the
+  # following boots start without one.  Readings right after power-up are
+  # unsettled - do not calibrate then, and turn this off for normal use.
+  # Ending a running warm-up reaches into private members of `mics_5524`: if a
+  # new ESPHome renames them, this stops compiling and needs an update.
+  - platform: template
+    id: ${name}_mics_skip_warmup
+    name: "MiCS-5524 skip warm-up (dev)"
+    icon: mdi:timer-off-outline
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - logger.log:
+          level: INFO
+          tag: mics_5524
+          format: "warm-up skip ON"
+      - lambda: |-
+          // Reach the component's protected members through a derived class.
+          struct Hub : esphome::mics_5524::MiCS5524Component {
+            using MiCS5524Component::calibration_pending_;
+            using MiCS5524Component::warming_up_;
+          };
+          auto &hub = *id(mics_hub);
+          if (!(hub.*(&Hub::warming_up_)))
+            return;  // not warming up (or called before the hub's setup)
+          hub.*(&Hub::warming_up_) = false;
+          hub.start_poller();
+          id(${name}_mics_warmup_skipped) = true;
+          // A calibration was waiting for the warm-up: start it now.
+          if (hub.*(&Hub::calibration_pending_)) {
+            hub.*(&Hub::calibration_pending_) = false;
+            hub.request_calibration();
+          }
+    turn_off_action:
+      - logger.log:
+          level: INFO
+          tag: mics_5524
+          format: "warm-up skip OFF - the next boot warms up again"
+  - platform: template
+    id: ${name}_mics_fast
+    name: "MiCS-5524 fast mode"
+    icon: mdi:speedometer
+    entity_category: config
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - logger.log:
+          level: INFO
+          tag: mics_5524  # also mirrored to `MiCS-5524 logs`
+          format: "fast mode ON - 4 readings per second, published as a 1 s mean"
+      - component.resume:
+          id: ${name}_mics_adc
+          update_interval: ${mics_fast_interval}
+      - if:
+          condition:
+            lambda: return id(${name}_mics_warmup_skipped) || millis() > 185000;  # warm-up over
+          then:
+            - component.resume:
+                id: mics_hub
+                update_interval: ${mics_fast_interval}
+    turn_off_action:
+      - logger.log:
+          level: INFO
+          tag: mics_5524  # also mirrored to `MiCS-5524 logs`
+          format: "fast mode OFF - normal update intervals"
+      - component.resume:
+          id: ${name}_mics_adc
+          update_interval: ${mics_adc_update_interval}
+      - if:
+          condition:
+            lambda: return id(${name}_mics_warmup_skipped) || millis() > 185000;  # warm-up over
+          then:
+            - component.resume:
+                id: mics_hub
+                update_interval: ${mics_update_interval}
+
+# True when this boot runs without the warm-up (the dev switch above).
+globals:
+  - id: ${name}_mics_warmup_skipped
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+# Priority 700: after the switch restored its state, before the hub's setup
+# reads `warmup_time`.
+esphome:
+  on_boot:
+    - priority: 700
+      then:
+        - lambda: |-
+            if (id(${name}_mics_skip_warmup).state) {
+              id(mics_hub).set_warmup_time(0);
+              id(${name}_mics_warmup_skipped) = true;
+            }
