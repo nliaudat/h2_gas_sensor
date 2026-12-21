@@ -20,9 +20,12 @@ logger:
 # package needs no external_components: entry of its own.
 # `rl:` of the package needs this component until it is released.
 external_components:
-  - source: github://pr#23839
+  - source:
+      type: git
+      url: https://github.com/esphome/esphome.git
+      ref: 21ea72168d0cc68db335e4d4000d542d7307f5c8
     components: [mics_5524]
-    refresh: always
+    refresh: never
 
 packages:
   mics5524: !include ../packages/mics5524.yaml

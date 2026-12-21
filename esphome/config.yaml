@@ -27,29 +27,33 @@ substitutions:
 ### and `tsdb` are still PR-only. A build needs network access for the first fetch
 ### on a machine, later builds reuse the clone in .esphome/external_components/.
 ###
-### `mq_gas_sensors` follows the head of its pull request (`refresh: always`), so an
-### upstream change reaches the next build. It needs ESPHome 2026.12.0-dev or newer
-### (it imports `CONF_SAMPLE_INTERVAL`). The revision this tree was last verified
-### against is recorded in docs/development.md; the host tests vendor `mq_math.h`,
-### so re-copy it and re-run them when the head changes it. To pin a revision, use
-### `type: git` + `ref:` with `refresh: never`.
+### Each is pinned (see the list below).  The revisions are also recorded in
+### docs/development.md; the host tests vendor `mq_math.h` and `tsdb_math.h`, so
+### re-copy them and re-run the tests when a new `ref:` changes them.
 external_components:
-  # `rl:` with `conversion: dfrobot` (packages/mics5524.yaml) is not released yet.
-  - source: github://pr#23839
+  # Three unmerged pull requests, each pinned to the commit this board was built
+  # with, so a build changes only when a `ref:` is changed here:
+  #   mics_5524        esphome/esphome#23839  (`rl:` with `conversion: dfrobot`)
+  #   mq_gas_sensors   esphome/esphome#20896
+  #   tsdb             esphome/esphome#24631  (on top of #23988 and #24630)
+  - source:
+      type: git
+      url: https://github.com/esphome/esphome.git
+      ref: 21ea72168d0cc68db335e4d4000d542d7307f5c8
     components: [mics_5524]
-    refresh: always
-  - source: github://pr#20896
+    refresh: never
+  - source:
+      type: git
+      url: https://github.com/esphome/esphome.git
+      ref: 0d2a3575ce4f44ecb1afcf8f7e19b176d8b62fe8
     components: [mq_gas_sensors]
-    refresh: always
-  # - source:
-      # type: git
-      # url: https://github.com/nliaudat/esphome.git
-      # ref: 9fdf16d3e9de62ff335a8cffdd57d888b2aef482
-    # components: [tsdb]
-    # refresh: always
-  - source: github://pr#24631
+    refresh: never
+  - source:
+      type: git
+      url: https://github.com/esphome/esphome.git
+      ref: 067f6f4776f51751258109223d588d887931c50f
     components: [tsdb]
-    refresh: always
+    refresh: never
 
 # Enable logging
 logger:

@@ -27,14 +27,12 @@ logger:
   level: INFO
 
 external_components:
-  # The follow-up of esphome/esphome#23988 (sensors, aggregates, actions, CSV
-  # dump), not yet a pull request: pinned to the tested commit of its branch.
   - source:
       type: git
-      url: https://github.com/nliaudat/esphome.git
-      ref: 9fdf16d3e9de62ff335a8cffdd57d888b2aef482
+      url: https://github.com/esphome/esphome.git
+      ref: 067f6f4776f51751258109223d588d887931c50f
     components: [tsdb]
-    refresh: always
+    refresh: never
 
 # Stand-in for the SNTP clock of packages/time.yaml: an I2C RTC validates and
 # compiles without a network, without secrets and without the `network`
