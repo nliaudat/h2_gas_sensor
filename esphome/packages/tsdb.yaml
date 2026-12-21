@@ -25,8 +25,8 @@
 #   with a full flash over USB.
 #
 # Sizing
-#   4 columns = 4 + 4*2 = 12 bytes per record, 84 records per 1KB block.
-#   `max_file_size: 224KB` -> 18 648 records = ~12.9 days at 60s (ring buffer:
+#   5 columns = 4 + 5*2 = 14 bytes per record, 72 records per 1KB block.
+#   `max_file_size: 224KB` -> 15 984 records = ~11.1 days at 60s (ring buffer:
 #   the oldest row is overwritten when the capacity is reached, the file never
 #   grows beyond `max_file_size`).  Leaving a column out of the file is what buys
 #   the extra days - the byte count, not the config, decides.  The numbers are
@@ -65,7 +65,7 @@ substitutions:
   history_write_interval: 60s  # one row per interval; also the CSV/decode stride
   history_sync_interval: 60s  # tsdb_sync_h() cadence: the data at risk on a power cut
   history_partition_size: 512KB  # littlefs partition; each OTA slot shrinks by half
-  history_max_file_size: 224KB  # data budget -> ~18 648 records ~ 12.9 days at 60s
+  history_max_file_size: 224KB  # data budget -> ~15 984 records ~ 11.1 days at 60s
   history_aggregate_interval: 5min  # how often the 1h averages below refresh
   history_dump_rows: 60  # records printed by the "history dump" button
 
@@ -116,12 +116,8 @@ tsdb:
   # included.
   on_missing: sentinel
   time_id: ${name}_time
-  # Four columns: one record is `4 + 2 * columns` bytes, so leaving the two
-  # ratios out of the file buys 12.9 days of history instead of 9.7 out of the
-  # same 224KB (they are still live entities, still in the live log and still in
-  # the Home Assistant recorder - a saturated RS/R0 explains *why* a ppm value
-  # moved, it is just not needed for the record of the event itself).  The two
-  # ppm values plus the ambient pair are what a later reading of it needs.
+  # One record is `4 + 2 * columns` bytes: these five columns keep about 11 days
+  # at 60s in 224KB.  Changing the columns starts a new, empty history.
   columns:
     # The two alarm entities: the reason this database exists.
     - sensor: mq8
@@ -134,6 +130,9 @@ tsdb:
     - sensor: dht_humidity
       name: humidity
       scale_factor: 10
+    # Highest local alarm level of the last minute (packages/alarm.yaml).
+    - sensor: ${name}_alarm_level_sensor
+      name: alarm_level
 
 # The store's own diagnostics and the two 1 h averages.  The `tsdb` hub owns the
 # data, the `tsdb` sensor platform only publishes it (`tsdb_id`), so every entity

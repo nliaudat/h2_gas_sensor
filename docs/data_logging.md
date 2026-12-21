@@ -23,6 +23,7 @@ columns, all taken from the *last published value* of an existing entity:
 | `h2_trace_ppm` | `H2 trace (MiCS-5524)` | 1 | 0 - 1 000 ppm |
 | `temperature` | ambient temperature (DHT22) | 10 | -3276.7 - 3276.7 °C |
 | `humidity` | ambient humidity (DHT22) | 10 | -3276.7 - 3276.7 %RH |
+| `alarm_level` | `alarm level (1 min max)` | 1 | 0 no reading, 1 ok, 2 early warning, 3 danger |
 
 The two ratios (`MQ-8 RS-R0 ratio`, `MiCS-5524 ratio`) are **not** in the file.
 They stay live entities - the live log and the Home Assistant recorder keep them -
@@ -139,7 +140,8 @@ columns. The numbers below are asserted by
 
 | Columns | Bytes/record | Records/block | `max_file_size` | Records | File at capacity | History at 60 s | History at 5 min |
 |---|---|---|---|---|---|---|---|
-| 4 (shipped) | 12 | 84 | 224 KB | 18 648 | 228 752 B (223 KB) | 12.9 days | 64.8 days |
+| 5 (shipped) | 14 | 72 | 224 KB | 15 984 | 228 696 B (223 KB) | 11.1 days | 55.5 days |
+| 4 | 12 | 84 | 224 KB | 18 648 | 228 752 B (223 KB) | 12.9 days | 64.8 days |
 
 `capacity_for_bytes()` is deliberately a little more conservative than the
 engine's own `TSDB_CALC_MAX_RECORDS()` (which would allow 32 597 records for 384 KB): the
@@ -160,7 +162,7 @@ Other budgets, same four columns (measured by the same host test):
 | `max_file_size` | Records | File at capacity | History at 60 s |
 |---|---|---|---|
 | 128 KB | 10 584 | 130 272 B | 7.4 days |
-| 224 KB (shipped) | 18 648 | 228 752 B | 12.9 days |
+| 224 KB | 18 648 | 228 752 B | 12.9 days |
 | 256 KB | 21 336 | 261 576 B | 14.8 days |
 | 384 KB | 32 088 | 392 872 B | 22.3 days |
 | 768 KB | 64 260 | 785 744 B | 44.6 days |

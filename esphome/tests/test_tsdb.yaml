@@ -75,5 +75,10 @@ sensor:
     unit_of_measurement: "%"
     update_interval: 60s
 
+  - platform: template
+    id: ${name}_alarm_level_sensor
+    name: "Test alarm level"
+    update_interval: 60s
+
 packages:
   tsdb: !include ../packages/tsdb.yaml

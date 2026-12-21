@@ -53,7 +53,7 @@ web_server:
   port: 80
   version: 3
   local: true    # embed the UI in the firmware
-  log: false
+  log: true
   ota: false
 captive_portal:
 ```
@@ -65,9 +65,10 @@ captive_portal:
   it the dashboard renders with no network beyond the AP.
 * `version: 3` is the modern UI (version 1 is deprecated and removed in ESPHome
   2027.1).
-* `log: false` - streaming the log to the browser costs RAM/CPU while the gas
-  entities update every 5 s; read the log with `esphome logs` or in Home Assistant
-  instead.
+* `log: true` - the page has a log panel. It is how the history is read without
+  Home Assistant: press `history dump (log)` and the newest `history_dump_rows`
+  (60) stored rows appear there as CSV. The page has no password, so anyone who
+  can reach it can read the log, and streaming it costs some RAM and CPU.
 * `captive_portal:` answers the "is there a captive portal?" probe that phones
   and laptops send on a fresh AP and serves the Wi-Fi credentials form, so a
   board can be moved to another network without a serial cable. It shares the

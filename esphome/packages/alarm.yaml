@@ -223,6 +223,23 @@ sensor:
   - id: !extend mq8
     on_value:
       - script.execute: ${name}_alarm_state
+  # 0 = no reading, 1 = ok, 2 = early warning, 3 = danger.  The highest level of
+  # the last 60 s, so that the one-row-a-minute history (packages/tsdb.yaml)
+  # does not miss a short alarm.
+  - platform: template
+    id: ${name}_alarm_level_sensor
+    name: "alarm level (1 min max)"
+    icon: mdi:alarm-light
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 1s
+    lambda: |-
+      return id(${name}_alarm_level) < 0 ? 0 : id(${name}_alarm_level);
+    filters:
+      - max:
+          window_size: 60
+          send_every: 1
+          send_first_at: 1
 
 interval:
   # One short beep per `alarm_beep_interval` in the pre-alarm band only.

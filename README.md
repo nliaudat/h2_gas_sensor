@@ -117,7 +117,7 @@ reaches 3.0 V (ADC range limit) or the MiCS-5524 H2 trace reaches 300 ppm, and r
 
 The history package (`packages/tsdb.yaml`) keeps the board's own copy of the four
 readings (the two ppm values plus ambient temperature and humidity) in a
-time-series database on a 512 KB LittleFS partition: one row every 60 s, ~12.9
+time-series database on a 512 KB LittleFS partition: one row every 60 s, ~11
 days of rolling history, and at most one row lost to a power cut.
 It is what is left to look at when the battery room has no network and Home
 Assistant never saw the event - entities, calibration and alarm logic are

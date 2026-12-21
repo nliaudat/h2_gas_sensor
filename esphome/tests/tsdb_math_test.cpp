@@ -9,7 +9,8 @@
 // docs/data_logging.md and in docs/components/tsdb.md: the int16_t encoding of a
 // column, the bytes per record, records per block, the capacity of a
 // `max_file_size` and the history that capacity buys at a given write interval.
-// The shipped configuration (packages/tsdb.yaml) has four columns, so the
+// The shipped configuration (packages/tsdb.yaml) has five columns (checked
+// below); the
 // "shipped" numbers below are the 4-column ones with its 224KB budget.
 
 #include <cmath>
@@ -116,6 +117,7 @@ int main() {
   check_close("capacity_for_bytes(384KB, 4) in days at 300 s",
               history_seconds(capacity_for_bytes(384 * 1024, 4), 300) / 86400.0, 111.4167, 1e-3);
 
+  check_close("five columns (shipped): capacity_for_bytes(224KB, 5)", capacity_for_bytes(224 * 1024, 5), 15984);
   // The four budget rows of the table in docs/data_logging.md (four columns, the
   // shipped configuration).
   check_close("128KB budget -> 10584 records", capacity_for_bytes(128 * 1024, 4), 10584);
