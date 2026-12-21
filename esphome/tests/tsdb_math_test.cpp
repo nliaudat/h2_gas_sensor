@@ -219,6 +219,55 @@ int main() {
   header[0] = 0xFF;  // an erased flash block
   check_close("a blank file is not proven (the file is kept)", stored_columns(header, HEADER_BYTES), 0);
 
+  std::printf("\n== Aggregate ==\n");
+  Aggregate empty;
+  check_close("aggregate: empty count", empty.count(), 0);
+  check_nan("aggregate: empty average is NaN", empty.average());
+  check_nan("aggregate: empty min is NaN", empty.min());
+  check_nan("aggregate: empty max is NaN", empty.max());
+  empty.add_raw(RAW_UNKNOWN, 10.0);
+  check_close("aggregate: a missing sample is not counted", empty.count(), 0);
+
+  Aggregate negative;  // scale -10: raw 100 is -10, raw -50 is 5
+  negative.add_raw(100, -10.0);
+  negative.add_raw(RAW_UNKNOWN, -10.0);
+  negative.add_raw(-50, -10.0);
+  check_close("aggregate: negative scale count", negative.count(), 2);
+  check_close("aggregate: negative scale min", negative.min(), -10.0);
+  check_close("aggregate: negative scale max", negative.max(), 5.0);
+  check_close("aggregate: negative scale average", negative.average(), -2.5);
+
+  std::printf("\n== sidecar_slot_seq ==\n");
+  // The CRC-32 values are fixed constants from an independent implementation
+  // (zlib) over body[i] = (i * 7 + 3) & 0xFF, so the helper and the host's
+  // crc32() stand-in cannot agree on a wrong one.
+  const auto make_slot = [](uint8_t *slot, size_t length, uint8_t magic_low, uint8_t seq, uint32_t crc) {
+    const uint8_t header[8] = {magic_low, 0x48, 0x53, 0x54, seq, 0, 0, 0};
+    for (size_t i = 0; i < 8; i++)
+      slot[i] = header[i];
+    for (size_t i = 0; i < 4; i++)
+      slot[SIDECAR_CRC_OFFSET + i] = static_cast<uint8_t>(crc >> (8 * i));
+    for (size_t i = SIDECAR_BODY_OFFSET; i < length; i++)
+      slot[i] = static_cast<uint8_t>((i - SIDECAR_BODY_OFFSET) * 7 + 3);
+  };
+  uint8_t one[SIDECAR1_BYTES];
+  uint8_t two[SIDECAR2_BYTES];
+  make_slot(one, SIDECAR1_BYTES, 0x31, 41, 676004638u);
+  make_slot(two, SIDECAR2_BYTES, 0x32, 7, 3328491254u);
+  check_close("sidecar: a valid TSH1 slot", sidecar_slot_seq(one, SIDECAR1_BYTES), 41);
+  check_close("sidecar: a valid TSH2 slot", sidecar_slot_seq(two, SIDECAR2_BYTES), 7);
+  check_close("sidecar: truncated by one byte", sidecar_slot_seq(two, SIDECAR2_BYTES - 1), 0);
+  check_close("sidecar: shorter than the slot header", sidecar_slot_seq(two, SIDECAR_BODY_OFFSET - 1), 0);
+  check_close("sidecar: null buffer", sidecar_slot_seq(nullptr, SIDECAR2_BYTES), 0);
+  two[SIDECAR2_BYTES - 1] ^= 0x01;
+  check_close("sidecar: a corrupted body", sidecar_slot_seq(two, SIDECAR2_BYTES), 0);
+  two[SIDECAR2_BYTES - 1] ^= 0x01;
+  two[0] = 0x33;
+  check_close("sidecar: unknown magic", sidecar_slot_seq(two, SIDECAR2_BYTES), 0);
+  two[0] = 0x32;
+  two[4] = 0;
+  check_close("sidecar: sequence 0 is not a slot", sidecar_slot_seq(two, SIDECAR2_BYTES), 0);
+
   std::printf("\n== configuration codes shared with __init__.py ==\n");
   check_close("MISSING_SKIP is 0", MISSING_SKIP, 0);
   check_close("MISSING_HOLD is 1", MISSING_HOLD, 1);

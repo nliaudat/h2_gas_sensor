@@ -159,14 +159,17 @@ esphome run config.yaml           # flash over USB, later over OTA
    a recently used gas stove either - with ventilation running.
 3. **MQ-8 calibration is automatic** on the first boot, after `calibration.delay`
    (5 min) and never before `warmup_time` ends. The result is stored in flash
-   (`persist: true`) and reused after every reboot. The MiCS-5524 package also
-   calibrates at boot, after its 3 min warm-up, and retries every 10 s while the
-   sensor gives no usable reading.
+   (`persist: true`) and reused after every reboot. The MiCS-5524 package does
+   **not** calibrate at boot: it pins `air_reference: 4.7870`, a value from one
+   board that is not a measured clean-air reading. For your sensor, comment that
+   line out and uncomment the `calibration:` block below it in
+   `packages/mics5524.yaml`.
    * MQ-8: `ratio_in_clean_air: 70` (RS/R0 in clean air), `sample_count: 50`;
    * MiCS-5524: the vendor clean-air reference (`x_air = VCC - V_AO`),
      `sample_count: 10`.
 4. **Force a MiCS-5524 re-calibration** with the `MiCS-5524 recalibrate` button
-   in Home Assistant. The MQ-8 has no runtime recalibration: re-flash it with `r0:`
+   in Home Assistant (while `air_reference:` is pinned, the result lasts until the
+   next reboot). The MQ-8 has no runtime recalibration: re-flash it with `r0:`
    pinned or with `persist: false`.
 
    A request is deferred until `warmup_time` has elapsed and the value stays

@@ -83,6 +83,8 @@ filesystem:
     id: history_fs
     storage_id: history_flash
     vfs_path: /history  # the engine reads and writes through the C library
+    # Formats only a partition with no LittleFS signature (blank, or leftovers of
+    # another layout).  A damaged filesystem is left alone for recovery.
     format_if_mount_failed: true
 
 tsdb:

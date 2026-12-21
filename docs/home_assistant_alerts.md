@@ -49,7 +49,8 @@ replaces the previous one.
 the warnings, taken from the logger; the per-update lines stay in the console.
 
 The `MiCS-5524 recalibrate` button starts a clean-air calibration (`mics_5524.request_calibration`).
-**Only press it in clean air**. The measured reference is kept in flash.  A request is deferred until `warmup_time` has elapsed and the
+**Only press it in clean air**. While the package pins `air_reference:`, the
+measured value is used until the next reboot.  A request is deferred until `warmup_time` has elapsed and the
 value stays `unknown` while the calibration is pending or running.
 
 The local pre-alarm (`packages/alarm.yaml`, optional hardware) adds a `light`
@@ -207,7 +208,8 @@ on the MQ-8).
   the MiCS-5524 lines stay in the console.
 * **Re-calibration** - the `MiCS-5524 recalibrate` button starts a clean-air calibration
   from Home Assistant and refreshes all five gas sub-sensors, which share one
-  physical sensor. Press it *only* in clean air; the reference is stored in flash.
+  physical sensor. Press it *only* in clean air; while `air_reference:` is pinned, the result
+  lasts until the next reboot.
   The MQ-8 has no runtime recalibration: re-flash it with `r0:` pinned or with
   `persist: false`.
 * **Firmware updates** - `esphome run config.yaml` over OTA, then press `EN` once

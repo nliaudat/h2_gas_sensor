@@ -8,7 +8,7 @@
 #   `conversion: dfrobot` is the vendor model of the DFRobot_MICS library (MIT)
 #   that the Fermion module and its clones are sold for:
 #       x = VCC - V_AO,  ratio = x / x_air,  ppm = (threshold - ratio) / gain
-#   It needs a clean-air reference (calibrated at boot, see `calibration:`) and
+#   It needs a clean-air reference (pinned below as `air_reference:`) and
 #   does *not* care about the board's load resistor or its exact divider, which is
 #   why it is the default for unlabeled modules. `conversion: datasheet` (RS/R0
 #   power law) is available as well, see docs/mics5524_conversion.md.
@@ -234,8 +234,8 @@ logger:
             id(${name}_mics_log).publish_state(text);
 
 # Fast readings on demand, e.g. to watch the response to a sanitiser or alcohol
-# swab.  Off after every boot.  The gas values (the hub) only change speed after
-# the 3 minute warm-up: resuming it earlier would publish unsettled readings.
+# swab.  Off after every boot.  The gas values (the hub) change speed when the
+# 3 minute warm-up ends: resuming it earlier would publish unsettled readings.
 # `MiCS-5524 AO voltage` is fast at once.
 switch:
   # Development only: skip the 3 minute warm-up, so a bench test does not wait
@@ -293,18 +293,13 @@ switch:
       - component.resume:
           id: ${name}_mics_adc
           update_interval: ${mics_fast_interval}
-      - if:
-          condition:
-            lambda: return id(${name}_mics_warmup_skipped) || millis() > 185000;  # warm-up over
-          then:
-            - component.resume:
-                id: mics_hub
-                update_interval: ${mics_fast_interval}
+      - script.execute: ${name}_mics_fast_hub  # now, or when the warm-up ends
     turn_off_action:
       - logger.log:
           level: INFO
           tag: mics_5524  # also mirrored to `MiCS-5524 logs`
           format: "fast mode OFF - normal update intervals"
+      - script.stop: ${name}_mics_fast_hub
       - component.resume:
           id: ${name}_mics_adc
           update_interval: ${mics_adc_update_interval}
@@ -315,6 +310,18 @@ switch:
             - component.resume:
                 id: mics_hub
                 update_interval: ${mics_update_interval}
+
+# Speeds the hub up once its warm-up is over; stopped when fast mode goes off.
+script:
+  - id: ${name}_mics_fast_hub
+    mode: restart
+    then:
+      - wait_until:
+          condition:
+            lambda: return id(${name}_mics_warmup_skipped) || millis() > 185000;  # warm-up over
+      - component.resume:
+          id: mics_hub
+          update_interval: ${mics_fast_interval}
 
 # True when this boot runs without the warm-up (the dev switch above).
 globals:
