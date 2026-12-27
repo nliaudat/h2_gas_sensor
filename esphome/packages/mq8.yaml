@@ -127,7 +127,7 @@ sensor:
     filters:
       - lambda: |-
           // A reading at the ceiling is kept: the danger alarm compares against it.
-          if (x >= ${mq8_max_ppm}.0f)
+          if (x >= static_cast<float>(${mq8_max_ppm}))
             return x;
           const float value = x - id(${name}_mq8_delta).state;
           return value < 0.0f ? 0.0f : value;  // NaN (no reading) stays NaN

@@ -130,9 +130,6 @@ tsdb:
     - sensor: dht_humidity
       name: humidity
       scale_factor: 10
-    # Highest local alarm level of the last minute (packages/alarm.yaml).
-    - sensor: ${name}_alarm_level_sensor
-      name: alarm_level
 
 # The store's own diagnostics and the two 1 h averages.  The `tsdb` hub owns the
 # data, the `tsdb` sensor platform only publishes it (`tsdb_id`), so every entity

@@ -130,3 +130,5 @@ packages:
   # be over USB - the partition table changes.  Comment the line out for a
   # build without the history partition.
   tsdb: !include packages/tsdb.yaml
+  # The `alarm_level` column; needs tsdb and alarm above.
+  tsdb_alarm: !include packages/tsdb_alarm.yaml

@@ -25,6 +25,11 @@ columns, all taken from the *last published value* of an existing entity:
 | `humidity` | ambient humidity (DHT22) | 10 | -3276.7 - 3276.7 %RH |
 | `alarm_level` | `alarm level (1 min max)` | 1 | 0 no reading, 1 ok, 2 early warning, 3 danger |
 
+`alarm_level` comes from
+[`../esphome/packages/tsdb_alarm.yaml`](../esphome/packages/tsdb_alarm.yaml).
+Without the alarm hardware, remove that include together with `alarm` and
+`alarm_mics`: the history then has the first four columns.
+
 The two ratios (`MQ-8 RS-R0 ratio`, `MiCS-5524 ratio`) are **not** in the file.
 They stay live entities - the live log and the Home Assistant recorder keep them -
 but a record costs `4 + 2 * columns` bytes, so two fewer columns buy 12.9 days of
