@@ -1,0 +1,9 @@
+# Adds the local alarm level to the history.  Needs packages/tsdb.yaml and
+# packages/alarm.yaml: include it after `tsdb:`, and remove it together with the
+# alarm.  Adding or removing this column starts a new, empty history.
+tsdb:
+  id: history
+  columns:
+    # Highest level of the last minute: 0 no reading, 1 ok, 2 early, 3 danger.
+    - sensor: ${name}_alarm_level_sensor
+      name: alarm_level

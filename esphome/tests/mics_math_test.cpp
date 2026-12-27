@@ -74,10 +74,10 @@ int main() {
   check_close("air_value_from_voltage(VCC) is 0", air_value_from_voltage(5.0f, 5.0f), 0.0);
   check_nan("air_value_from_voltage(above VCC) is NaN", air_value_from_voltage(5.5f, 5.0f));
   check_nan("air_value_from_voltage(NAN) is NaN", air_value_from_voltage(NAN, 5.0f));
-  // The dead-input guard is VENDOR_DEAD_INPUT_FRACTION of VCC: 0.25 V at 5 V.
-  check_close("VENDOR_DEAD_INPUT_FRACTION is 0.05", VENDOR_DEAD_INPUT_FRACTION, 0.05, 1e-6);
-  check_nan("air_value_from_voltage(at the dead input) is NaN", air_value_from_voltage(0.25f, 5.0f));
-  check_close("air_value_from_voltage(just above it)", air_value_from_voltage(0.26f, 5.0f), 4.74);
+  // The dead-input guard is DEAD_INPUT_FRACTION of VCC, shared by both models.
+  check_close("DEAD_INPUT_FRACTION is 1/201", DEAD_INPUT_FRACTION, 1.0 / 201.0, 1e-6);
+  check_nan("air_value_from_voltage(at the dead input) is NaN", air_value_from_voltage(0.02f, 5.0f));
+  check_close("air_value_from_voltage(just above it)", air_value_from_voltage(0.03f, 5.0f), 4.97);
   check_close("ratio_from_air_value(2, 4)", ratio_from_air_value(2.0f, 4.0f), 0.5);
   check_nan("ratio_from_air_value(x, 0) is NaN", ratio_from_air_value(2.0f, 0.0f));
   check_nan("ratio_from_air_value(negative x, 4) is NaN", ratio_from_air_value(-1.0f, 4.0f));
@@ -111,6 +111,25 @@ int main() {
   check_close("V_AO 4.5 V -> ~645.7 ppm H2",
               ppm_from_vendor_curve(ratio_from_air_value(air_value_from_voltage(4.5f, 5.0f), x_air), H2),
               (0.279 - 0.5 / 4.5) / 0.00026, 0.5);
+
+  std::printf("\n== Vendor model with the module's load resistor (rl: 6.7) ==\n");
+  // x = VCC * RS / (RS + 91), RS = VCC * RL / V - RL.  91 kOhm is the load of the
+  // DFRobot board; the expected values are worked out from that by hand.
+  check_close("VENDOR_LOAD_KOHM is 91", VENDOR_LOAD_KOHM, 91.0, 1e-6);
+  check_close("rl 91 leaves the plain x = VCC - V", air_value_for_load(1.2f, 5.0f, 91.0f), 3.8, 1e-3);
+  const float x_floor = air_value_for_load(0.213f, 5.0f, 6.7f);  // clean air on the ADC floor
+  check_close("0.213 V with rl 6.7", x_floor, 3.1165, 1e-3);
+  check_close("1.2 V with rl 6.7", air_value_for_load(1.2f, 5.0f, 6.7f), 0.9453, 1e-3);
+  check_nan("disconnected input is NaN", air_value_for_load(0.02f, 5.0f, 6.7f));
+  check_nan("above VCC is NaN", air_value_for_load(5.5f, 5.0f, 6.7f));
+  const float ratio_alcohol = ratio_from_air_value(air_value_for_load(1.2f, 5.0f, 6.7f), x_floor);
+  check_close("1.2 V: ratio", ratio_alcohol, 0.3033, 1e-3);
+  check_close("1.2 V: CO responds", ppm_from_vendor_curve(ratio_alcohol, CO), 300.0, 2.0);
+  check_close("1.2 V: H2 still 0", ppm_from_vendor_curve(ratio_alcohol, H2), 0.0);
+  check_close("1.7 V: H2 reaches the 300 ppm pre-alarm",
+              ppm_from_vendor_curve(ratio_from_air_value(air_value_for_load(1.7f, 5.0f, 6.7f), x_floor), H2), 301.0,
+              3.0);
+  check_close("clean air: H2 is 0", ppm_from_vendor_curve(ratio_from_air_value(x_floor, x_floor), H2), 0.0);
 
   std::printf("\n== Datasheet model: RS = (VCC * RL) / V - RL, ppm = a * ratio^b ==\n");
   check_close("rs_from_voltage(2.5 V, VCC 5 V, RL 10 kOhm)", rs_from_voltage(2.5f, 5.0f, 10.0f), 10.0);

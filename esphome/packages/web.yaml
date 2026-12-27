@@ -28,7 +28,10 @@ web_server:
   port: 80
   version: 3
   local: true  # embed the UI in the firmware - renders without internet
-  log: false  # the live gas entities do not need a log stream
+  # The log panel of the page: the only way to read the history offline (press
+  # `history dump (log)`).  The page has no `auth:`, so anyone who reaches it
+  # can read the log.
+  log: true
   ota: false  # no OTA through the open AP (the captive portal path stays open)
 
 captive_portal:

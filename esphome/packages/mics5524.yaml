@@ -8,7 +8,7 @@
 #   `conversion: dfrobot` is the vendor model of the DFRobot_MICS library (MIT)
 #   that the Fermion module and its clones are sold for:
 #       x = VCC - V_AO,  ratio = x / x_air,  ppm = (threshold - ratio) / gain
-#   It needs a clean-air reference (pinned below as `air_reference:`) and
+#   It needs a clean-air reference (calibrated at boot, see `calibration:`) and
 #   does *not* care about the board's load resistor or its exact divider, which is
 #   why it is the default for unlabeled modules. `conversion: datasheet` (RS/R0
 #   power law) is available as well, see docs/mics5524_conversion.md.
@@ -117,13 +117,17 @@ sensor:
     # enable_pin:
     #   number: ${mics_enable_pin}
     #   inverted: true  # LOW enables the module
-    air_reference: 4.7870  # measured on one sensor, no calibration at boot
-    # calibration:  # use instead of air_reference to calibrate at boot
-    #   # Also the retry wait, during which the recalibrate button is ignored. At
-    #   # boot the calibration still waits for `warmup_time`.
-    #   delay: 10s
-    #   sample_count: 10  # DFRobot averages 10 samples for the reference
-    #   sample_interval: 20ms
+    # Load between A0 and GND: 8.7k on the module in parallel with the 30k of the
+    # divider.  The vendor curves were fitted with 91k, so without this a module
+    # with a small load reads 0 ppm with gas present.  Needs the component of
+    # esphome/esphome#23839 (external_components in ../config.yaml).
+    rl: 6.7
+    # air_reference: 3.1  # to pin a reference instead: take the calibration's log line
+    calibration:  # in clean air, after `warmup_time`; stored in flash
+      # Also the retry wait, during which the recalibrate button is ignored.
+      delay: 10s
+      sample_count: 10  # DFRobot averages 10 samples for the reference
+      sample_interval: 20ms
     # Diagnostics (remove if not needed). The ratio is 1.0 in clean air and drops
     # as soon as a reducing gas arrives, it is the vendor model's raw quantity.
     # Declared inline: upstream owns them instead of pointing at sensors declared

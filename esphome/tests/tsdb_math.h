@@ -1,7 +1,7 @@
 // VENDORED - do not edit. Copy of the component header the build compiles, so the
 // host test next to it asserts the same code that runs on the device.
-//   component: tsdb (nliaudat/esphome, branch tsdb-reporting)
-//   revision:  9fdf16d3e9de62ff335a8cffdd57d888b2aef482
+//   component: tsdb (github://pr#24631)
+//   revision:  067f6f4776f51751258109223d588d887931c50f
 //   licence:   MIT (c) the ESPHome authors
 // Keep the code below byte-identical to that revision; only this banner is local.
 

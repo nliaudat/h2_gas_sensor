@@ -26,7 +26,7 @@ that keeps that combination validated.
 |---|---|---|---|
 | `unknown` (warm-up, calibration pending/running, invalid reading) | no reading | blue, steady | silent |
 | below 4 000 ppm | ok | green, 2 s heartbeat | silent |
-| 4 000 - 9 999 ppm (10 - 25 % of the LEL), **or** MQ-8 pin voltage >= 3.0 V | early warning | amber, 400 ms on / 1 600 ms off | four beeps (~1.5 s) every 5 s |
+| 4 000 - 9 999 ppm (10 - 25 % of the LEL), **or** MQ-8 pin voltage >= 3.0 V, **or** MiCS-5524 H2 trace >= 300 ppm | early warning | amber, 400 ms on / 1 600 ms off | four beeps (~1.5 s) every 5 s |
 | 10 000 ppm and above (25 % of the LEL, the MQ-8 ceiling) | danger | red, 250 ms on / 250 ms off | **silent** |
 
 The value is the published `H2 (MQ-8)` ppm - with the optional T/RH
@@ -37,6 +37,14 @@ The invalid case is checked *first*: a dead sensor shows blue, never the green o
 clean air (the same rule the component follows by publishing `unknown` instead of
 `0 ppm`). A saturated pin wins over `unknown`. The level is re-evaluated on every
 value, so the LEDs follow each change at once.
+
+## The MiCS-5524 input
+
+[`../esphome/packages/alarm_mics.yaml`](../esphome/packages/alarm_mics.yaml) adds
+the `H2 trace (MiCS-5524)` value as a second way into the pre-alarm, from
+`alarm_trace_ppm` (300). The sensor cannot tell gases apart, so alcohol, solvents
+or CO raise it too. It never produces the danger state, and an unknown value
+raises nothing.
 
 ## The saturation backstop
 

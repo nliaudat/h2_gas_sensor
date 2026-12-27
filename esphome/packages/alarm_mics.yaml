@@ -1,0 +1,20 @@
+# The MiCS-5524 H2 trace value also raises the local pre-alarm (amber LEDs and
+# beeps).  Needs packages/alarm.yaml and packages/mics5524.yaml; include it after
+# both.  Remove the include to leave the alarm on the MQ-8 alone.
+#
+# The MiCS-5524 has one output for several reducing gases: alcohol, solvents and
+# CO raise this "H2" value too, so expect false alarms.  It only ever adds the
+# pre-alarm - the danger state still comes from the MQ-8.  While the value is
+# unknown (warm-up, no reference, input too low) it raises nothing.
+
+substitutions:
+  alarm_trace_ppm: "300"  # 0.75 % of the H2 lower explosive limit
+
+interval:
+  # `mics` is a sub-sensor of the hub, so it is read here rather than extended.
+  - interval: 1s
+    then:
+      - globals.set:
+          id: ${name}_alarm_trace_high
+          value: !lambda return id(mics).state >= ${alarm_trace_ppm};
+      - script.execute: ${name}_alarm_state

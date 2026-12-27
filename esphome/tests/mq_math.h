@@ -1,7 +1,7 @@
 // VENDORED - do not edit. Copy of the component header the build compiles, so the
 // host test next to it asserts the same code that runs on the device.
 //   component: mq_gas_sensors (github://pr#20896)
-//   revision:  d7aa0627f5e0f2d786bf68c1da7176be6fa8d3b4
+//   revision:  0d2a3575ce4f44ecb1afcf8f7e19b176d8b62fe8
 //   licence:   MIT (c) the ESPHome authors
 // Keep the code below byte-identical to that revision; only this banner is local.
 

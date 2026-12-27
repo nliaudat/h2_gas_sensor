@@ -25,16 +25,16 @@ The build tracks the PR heads by default (`github://pr#...` follows the head),
 so the state the documentation and the host tests were written against is
 recorded here. `refresh: always` re-fetches on every `esphome config`/`compile`.
 
-`mq_gas_sensors` needs ESPHome 2026.12.0-dev or newer: since `b8971d6d2f` it
-imports `CONF_SAMPLE_INTERVAL` from `esphome.components.const`, and older
-releases fail during `esphome config`. `config.yaml` follows its head like the
-others; the test fixtures pin the revision below (`type: git` + `ref:`), so they
-keep asserting what the vendored `mq_math.h` was copied from.
+The three unmerged components are pinned (`type: git` + `ref:`) in
+`config.yaml` and in the fixtures, to the revisions below. To update one, change
+its `ref:`, re-copy its math header if it changed and run the host tests.
+`mq_gas_sensors` needs ESPHome 2026.12.0-dev or newer.
 
 | Component | Source | Revision this tree was verified against |
 |---|---|---|
-| `mq_gas_sensors` | `github://pr#20896` (fixtures pin the revision) | `d7aa0627f5e0f2d786bf68c1da7176be6fa8d3b4` |
-| `tsdb` | `nliaudat/esphome`, branch `tsdb-reporting` (pinned by `ref:`) | `9fdf16d3e9de62ff335a8cffdd57d888b2aef482` |
+| `mq_gas_sensors` | pinned, `github://pr#20896` | `0d2a3575ce4f44ecb1afcf8f7e19b176d8b62fe8` |
+| `tsdb` | pinned, `github://pr#24631` | `067f6f4776f51751258109223d588d887931c50f` |
+| `mics_5524` (`rl:`) | pinned, `github://pr#23839` | `21ea72168d0cc68db335e4d4000d542d7307f5c8` |
 | `mics_5524` | merged into ESPHome (PR #21024) | ESPHome `2027.1.0-dev` as installed |
 | `wifi` `ap_mode:` | merged into ESPHome (PR #20077) | ESPHome `2027.1.0-dev` as installed |
 
